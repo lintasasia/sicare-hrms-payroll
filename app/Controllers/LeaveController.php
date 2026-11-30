@@ -11,8 +11,8 @@ class LeaveController {
     private $db;
     private $uploadDir;
 
-    public function __construct(PDO $db) {
-        $this->db = $db;
+    public function __construct(?\PDO $db = null) {
+        $this->db = $db ?? \App\Config\Database::getInstance()->getConnection();
         $this->uploadDir = __DIR__ . '/../../storage/secured_storage/leaves/';
         if (!file_exists($this->uploadDir)) {
             mkdir($this->uploadDir, 0755, true);

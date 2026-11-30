@@ -46,7 +46,7 @@ $allDays = ['Mon' => 'Senin', 'Tue' => 'Selasa', 'Wed' => 'Rabu', 'Thu' => 'Kami
     margin-bottom: 1rem;
 }
 .calendar-month-year {
-    font-family: 'Outfit', sans-serif;
+    font-family: 'Ubuntu', sans-serif;
     font-size: 0.95rem;
     font-weight: 800;
     color: #000666;

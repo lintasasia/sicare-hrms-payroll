@@ -1449,7 +1449,7 @@ class ViewHelper {
                        (SELECT COUNT(*) FROM job_applications a WHERE a.requisition_id = r.id) AS total_applicants
                 FROM job_requisitions r
                 LEFT JOIN departments d ON r.department_id = d.id
-                WHERE r.status IN ('published', 'approved')
+                WHERE r.status = 'published'
             ";
             $params = [];
 

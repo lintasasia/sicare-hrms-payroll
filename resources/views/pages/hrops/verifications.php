@@ -48,24 +48,28 @@ function getFieldLabel($field) {
     return $labels[$field] ?? $field;
 }
 
-function getCategoryLabel($category) {
-    $labels = [
-        'kependudukan' => 'Kependudukan',
-        'finansial' => 'Finansial',
-        'pajak_asuransi' => 'Pajak & Asuransi',
-        'data_pribadi' => 'Data Pribadi'
-    ];
-    return $labels[$category] ?? $category;
+if (!function_exists('getVerificationCategoryLabel')) {
+    function getVerificationCategoryLabel($category) {
+        $labels = [
+            'kependudukan' => 'Kependudukan',
+            'finansial' => 'Finansial',
+            'pajak_asuransi' => 'Pajak & Asuransi',
+            'data_pribadi' => 'Data Pribadi'
+        ];
+        return $labels[$category] ?? $category;
+    }
 }
 
-function getCategoryColor($category) {
-    $colors = [
-        'kependudukan' => 'text-teal-700 bg-teal-50',
-        'finansial' => 'text-indigo-700 bg-indigo-50',
-        'pajak_asuransi' => 'text-orange-700 bg-orange-50',
-        'data_pribadi' => 'text-pink-700 bg-pink-50'
-    ];
-    return $colors[$category] ?? 'text-gray-700 bg-gray-50';
+if (!function_exists('getVerificationCategoryColor')) {
+    function getVerificationCategoryColor($category) {
+        $colors = [
+            'kependudukan' => 'text-teal-700 bg-teal-50',
+            'finansial' => 'text-indigo-700 bg-indigo-50',
+            'pajak_asuransi' => 'text-orange-700 bg-orange-50',
+            'data_pribadi' => 'text-pink-700 bg-pink-50'
+        ];
+        return $colors[$category] ?? 'text-gray-700 bg-gray-50';
+    }
 }
 ?>
 
@@ -209,8 +213,8 @@ function getCategoryColor($category) {
                             $fullName = $r['first_name'] . ' ' . $r['last_name'];
                             $initials = strtoupper(substr($r['first_name'], 0, 1) . (isset($r['last_name'][0]) ? substr($r['last_name'], 0, 1) : ''));
                             $position = $r['job_title'] ?: getEmployeePosition($r['email']);
-                            $catLabel = getCategoryLabel($r['category']);
-                            $catColor = getCategoryColor($r['category']);
+                            $catLabel = getVerificationCategoryLabel($r['category']);
+                            $catColor = getVerificationCategoryColor($r['category']);
                             $fieldLabel = getFieldLabel($r['field']);
                         ?>
                             <tr class="hover:bg-surface-container-low/30 transition-colors duration-200" id="row_<?= $r['id'] ?>" data-name="<?= strtolower(htmlspecialchars($fullName)) ?>" data-category="<?= htmlspecialchars($r['category']) ?>" data-status="<?= htmlspecialchars($r['status']) ?>">
