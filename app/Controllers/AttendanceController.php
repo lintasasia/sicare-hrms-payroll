@@ -34,8 +34,8 @@ class AttendanceController {
         'wfa_days'           => '',
     ];
 
-    public function __construct(\PDO $db) {
-        $this->db  = $db;
+    public function __construct(?\PDO $db = null) {
+        $this->db  = $db ?? \App\Config\Database::getInstance()->getConnection();
         $this->autoMigrate();
         $this->cfg = $this->loadSettings();
     }
@@ -186,7 +186,7 @@ class AttendanceController {
         header('Content-Type: application/json');
         session_start();
 
-        if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'employee') {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['employee', 'superadmin', 'admin', 'hr_ops', 'hiring_manager'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
             return;
         }
@@ -380,7 +380,7 @@ class AttendanceController {
         header('Content-Type: application/json');
         session_start();
 
-        if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'employee') {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['employee', 'superadmin', 'admin', 'hr_ops', 'hiring_manager'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
             return;
         }
