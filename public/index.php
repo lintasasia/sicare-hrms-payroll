@@ -437,6 +437,33 @@ if ($method === 'POST' && $path === 'auth/login') {
 } elseif ($method === 'POST' && $path === 'superadmin/update/execute') {
     (new \App\Controllers\DashboardController())->executeUpdate();
     exit;
+} elseif ($method === 'POST' && ($path === 'manager/requisitions/store' || $path === 'hiring_manager/requisitions/store')) {
+    (new \App\Controllers\RequisitionController())->store();
+    exit;
+} elseif ($method === 'POST' && ($path === 'executive/requisitions/approve' || $path === 'manager/requisitions/approve' || $path === 'hiring_manager/requisitions/approve' || $path === 'superadmin/requisitions/approve')) {
+    (new \App\Controllers\RequisitionController())->approve();
+    exit;
+} elseif ($method === 'POST' && ($path === 'executive/requisitions/reject' || $path === 'manager/requisitions/reject' || $path === 'hiring_manager/requisitions/reject' || $path === 'superadmin/requisitions/reject')) {
+    (new \App\Controllers\RequisitionController())->reject();
+    exit;
+} elseif ($method === 'POST' && ($path === 'executive/requisitions/revoke' || $path === 'manager/requisitions/revoke' || $path === 'hiring_manager/requisitions/revoke')) {
+    (new \App\Controllers\RequisitionController())->revoke();
+    exit;
+} elseif ($method === 'POST' && ($path === 'recruiter/requisitions/publish' || $path === 'admin/requisitions/publish' || $path === 'superadmin/requisitions/publish')) {
+    (new \App\Controllers\RequisitionController())->publish();
+    exit;
+} elseif ($method === 'POST' && ($path === 'recruiter/requisitions/unpublish' || $path === 'admin/requisitions/unpublish' || $path === 'superadmin/requisitions/unpublish')) {
+    (new \App\Controllers\RequisitionController())->unpublishJob();
+    exit;
+} elseif ($method === 'POST' && $path === 'candidate/apply') {
+    (new \App\Controllers\RequisitionController())->applyJob();
+    exit;
+} elseif ($method === 'POST' && ($path === 'recruiter/applications/update-status' || $path === 'superadmin/applications/update-status')) {
+    (new \App\Controllers\RequisitionController())->updateApplicationStatus();
+    exit;
+} elseif ($method === 'POST' && ($path === 'recruiter/applications/delete' || $path === 'superadmin/applications/delete')) {
+    (new \App\Controllers\RequisitionController())->deleteApplication();
+    exit;
 } elseif ($method === 'GET' && (
     $path === 'changelogs' ||
     $path === 'changelogs/guide' ||
@@ -470,6 +497,10 @@ $content = '';
 switch ($page) {
     case 'landing':
         $content = renderView('pages/landing');
+        break;
+    case 'careers':
+    case 'jobs':
+        $content = renderView('pages/careers');
         break;
     case 'signin':
         $content = renderView('auth/signin', [

@@ -272,6 +272,8 @@ class DashboardController {
                     case "superadmin":
                         if ($path === "superadmin/audit") {
                             $allowed = ($role === "superadmin" || $role === "executive");
+                        } elseif ($path === "superadmin/contracts") {
+                            $allowed = ($role === "superadmin" || $role === "admin" || $role === "hr_ops");
                         } else {
                             $allowed = ($role === "superadmin");
                         }

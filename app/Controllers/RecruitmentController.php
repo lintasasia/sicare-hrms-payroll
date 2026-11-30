@@ -240,7 +240,24 @@ class RecruitmentController {
         }
 
         $letterPath = null;
-        if (isset($_FILES['offering_letter_file']) && $_FILES['offering_letter_file']['error'] === UPLOAD_ERR_OK) {
+        $templateChoice = $_POST['template_choice'] ?? '';
+        if ($templateChoice === 'mou' && file_exists(__DIR__ . '/../../public/uploads/templates/mou_template.pdf')) {
+            $uploadDir = __DIR__ . '/../../public/uploads/offerings/';
+            if (!file_exists($uploadDir)) mkdir($uploadDir, 0755, true);
+            $filename = 'mou_offer_' . time() . '_' . mt_rand(1000, 9999) . '.pdf';
+            if (copy(__DIR__ . '/../../public/uploads/templates/mou_template.pdf', $uploadDir . $filename)) {
+                $letterPath = '/uploads/offerings/' . $filename;
+            }
+        } elseif ($templateChoice === 'contract' && file_exists(__DIR__ . '/../../public/uploads/templates/contract_template.pdf')) {
+            $uploadDir = __DIR__ . '/../../public/uploads/offerings/';
+            if (!file_exists($uploadDir)) mkdir($uploadDir, 0755, true);
+            $filename = 'contract_offer_' . time() . '_' . mt_rand(1000, 9999) . '.pdf';
+            if (copy(__DIR__ . '/../../public/uploads/templates/contract_template.pdf', $uploadDir . $filename)) {
+                $letterPath = '/uploads/offerings/' . $filename;
+            }
+        }
+
+        if (!$letterPath && isset($_FILES['offering_letter_file']) && $_FILES['offering_letter_file']['error'] === UPLOAD_ERR_OK) {
             $file = $_FILES['offering_letter_file'];
             if ($file['size'] > 10485760) { // 10MB
                 echo json_encode(['success' => false, 'message' => 'Ukuran file Offering Letter maksimal 10MB.']);
@@ -259,7 +276,7 @@ class RecruitmentController {
         }
 
         if (empty($letterPath)) {
-            echo json_encode(['success' => false, 'message' => 'File Offering Letter (PDF/DOCX) wajib diunggah.']);
+            echo json_encode(['success' => false, 'message' => 'Pilih template atau unggah file Offering Letter / Kontrak (PDF).']);
             return;
         }
 
