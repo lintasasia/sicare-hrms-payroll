@@ -235,7 +235,7 @@
         // Bottom text: "Akses Semua Layanan Dalam Satu Portal" (Positioned safely above bottom bevel)
         cctx.save();
         cctx.fillStyle = '#a0a5db';
-        cctx.font = '600 27px -apple-system, BlinkMacSystemFont, "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif';
+        cctx.font = '600 27px "Ubuntu", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
         cctx.textAlign = 'right';
         cctx.textBaseline = 'middle';
         cctx.fillText('Akses Semua Layanan Dalam Satu Portal', 938, 936);

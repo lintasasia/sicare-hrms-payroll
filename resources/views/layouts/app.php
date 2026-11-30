@@ -130,6 +130,7 @@ if (!empty($resolvedPage)) {
                 "outline-variant": "var(--color-outline-variant, #c6c5d4)"
               },
               fontFamily: {
+                "sans": ["Ubuntu", "sans-serif"],
                 "headline": ["Ubuntu", "sans-serif"],
                 "body": ["Ubuntu", "sans-serif"],
               }
@@ -761,8 +762,8 @@ if (!empty($resolvedPage)) {
 
 
         .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; vertical-align: middle; }
-        body { font-family: 'Ubuntu', sans-serif; }
-        h1, h2, h3 { font-family: 'Ubuntu', sans-serif; }
+        body, button, input, select, textarea, h1, h2, h3, h4, h5, h6, p, span, a, label { font-family: 'Ubuntu', sans-serif; }
+        .material-symbols-outlined { font-family: 'Material Symbols Outlined' !important; }
 
         /* Premium Gemini-style Sidebar transitions & overrides on Desktop */
         @media (min-width: 1024px) {
@@ -2613,10 +2614,14 @@ if (!empty($resolvedPage)) {
 
             const logoLinks = document.querySelectorAll('.brand-logo-link');
             logoLinks.forEach(link => {
+                const words = (name || '').split(' ');
+                const firstWord = words[0] || name;
+                const subText = words.slice(1).join(' ');
+                const textHtml = `<div class="brand-text flex flex-col min-w-0 overflow-hidden text-left"><span class="text-sm font-black bg-gradient-to-r from-primary to-blue-800 bg-clip-text text-transparent truncate leading-tight font-headline">${escapeHtml(firstWord)}</span>${subText ? `<span class="text-[10px] font-bold text-on-surface-variant/75 truncate tracking-tight leading-tight mt-0.5">${escapeHtml(subText)}</span>` : ''}</div>`;
                 if (logoType === 'image' && logoImage) {
-                    link.innerHTML = `<img src="${escapeHtml(logoImage)}" class="brand-logo-icon h-9 w-auto object-contain flex-shrink-0" alt="Logo" /><span class="brand-text bg-gradient-to-r from-primary to-blue-800 bg-clip-text text-transparent whitespace-nowrap">${escapeHtml(name)}</span>`;
+                    link.innerHTML = `<img src="${escapeHtml(logoImage)}" class="brand-logo-icon h-9 w-9 object-contain flex-shrink-0 rounded-lg" alt="Logo" />${textHtml}`;
                 } else {
-                    link.innerHTML = `<span class="brand-logo-icon material-symbols-outlined text-primary text-3xl font-bold flex-shrink-0">${escapeHtml(logoIcon)}</span><span class="brand-text bg-gradient-to-r from-primary to-blue-800 bg-clip-text text-transparent whitespace-nowrap">${escapeHtml(name)}</span>`;
+                    link.innerHTML = `<span class="brand-logo-icon material-symbols-outlined text-primary text-3xl font-bold flex-shrink-0">${escapeHtml(logoIcon)}</span>${textHtml}`;
                 }
             });
         };
