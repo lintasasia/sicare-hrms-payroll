@@ -712,11 +712,11 @@ class AuthController {
                     if (session_status() === PHP_SESSION_NONE) session_start();
                     $_SESSION["user_id"] = $user["id"];
                     $_SESSION["role"] = $user["role"];
-                    $_SESSION["role_id"] = $user["role_id"];
-                    $_SESSION["department_id"] = $user["department_id"];
-                    $_SESSION["name"] = $user["first_name"] . " " . $user["last_name"];
+                    $_SESSION["role_id"] = $user["role_id"] ?? null;
+                    $_SESSION["department_id"] = $user["department_id"] ?? null;
+                    $_SESSION["name"] = trim($user["first_name"] . " " . ($user["last_name"] ?? ""));
                     $_SESSION["email"] = $user["email"];
-                    $_SESSION["profile_picture"] = $user["profile_picture"];
+                    $_SESSION["profile_picture"] = $user["profile_picture"] ?? null;
                     $_SESSION["login_just_occurred"] = true;
                     
                     // Generate JWT Token for CRUD authorization
@@ -821,14 +821,14 @@ class AuthController {
         }
 
         $userId = $_SESSION["user_id"];
-        $email = $_POST["email"] ?? "";
         $phone = $_POST["no_telepon"] ?? "";
         $domisili = $_POST["alamat_domisili"] ?? "";
+        $emailCadangan = trim($_POST["email_cadangan"] ?? ($_POST["email"] ?? ""));
         $lat = isset($_POST["home_latitude"]) && $_POST["home_latitude"] !== "" ? (float)$_POST["home_latitude"] : null;
         $lng = isset($_POST["home_longitude"]) && $_POST["home_longitude"] !== "" ? (float)$_POST["home_longitude"] : null;
 
-        if (empty($email) || empty($phone) || empty($domisili)) {
-            echo json_encode(["success" => false, "message" => "Email, nomor telepon, dan alamat domisili wajib diisi."]);
+        if (empty($phone) || empty($domisili)) {
+            echo json_encode(["success" => false, "message" => "Nomor telepon dan alamat domisili wajib diisi."]);
             return;
         }
 
@@ -842,19 +842,25 @@ class AuthController {
         try {
             $db = \App\Config\Database::getInstance()->getConnection();
             
-            // Check if email already taken by another user
-            $stmt = $db->prepare("SELECT id FROM users WHERE email = :email AND id != :id LIMIT 1");
-            $stmt->execute(["email" => $email, "id" => $userId]);
-            if ($stmt->fetch()) {
-                echo json_encode(["success" => false, "message" => "Email sudah terdaftar oleh pengguna lain."]);
-                return;
+            // If backup email is provided, validate and check if already taken by another user
+            if (!empty($emailCadangan)) {
+                if (!filter_var($emailCadangan, FILTER_VALIDATE_EMAIL)) {
+                    echo json_encode(["success" => false, "message" => "Format email cadangan tidak valid."]);
+                    return;
+                }
+                $cleanBackup = strtolower(trim($emailCadangan));
+                $stmt = $db->prepare("SELECT id FROM users WHERE LOWER(email) = :email AND id != :id UNION SELECT user_id as id FROM user_emails WHERE LOWER(email) = :email2 AND user_id != :id2 LIMIT 1");
+                $stmt->execute(["email" => $cleanBackup, "id" => $userId, "email2" => $cleanBackup, "id2" => $userId]);
+                if ($stmt->fetch()) {
+                    echo json_encode(["success" => false, "message" => "Email cadangan sudah terdaftar oleh pengguna lain."]);
+                    return;
+                }
             }
 
             $password = $_POST["password"] ?? "";
 
-            $query = "UPDATE users SET email = :email, no_telepon = :phone, alamat_domisili = :domisili, home_latitude = :lat, home_longitude = :lng, updated_at = NOW()";
+            $query = "UPDATE users SET no_telepon = :phone, alamat_domisili = :domisili, home_latitude = :lat, home_longitude = :lng, updated_at = NOW()";
             $params = [
-                "email" => $email,
                 "phone" => $formattedPhone,
                 "domisili" => $domisili,
                 "lat" => $lat,
@@ -879,8 +885,21 @@ class AuthController {
             $stmt = $db->prepare($query);
             $stmt->execute($params);
 
-            // Update session
-            $_SESSION["email"] = $email;
+            // Update backup email in user_emails
+            if (!empty($emailCadangan)) {
+                $cleanBackup = strtolower(trim($emailCadangan));
+                $curPrimary = $db->prepare("SELECT email FROM users WHERE id = :id LIMIT 1");
+                $curPrimary->execute(['id' => $userId]);
+                $primaryEmail = strtolower($curPrimary->fetchColumn() ?: '');
+
+                if ($cleanBackup !== $primaryEmail) {
+                    $delStmt = $db->prepare("DELETE FROM user_emails WHERE user_id = :uid AND label = 'cadangan'");
+                    $delStmt->execute(['uid' => $userId]);
+
+                    $insStmt = $db->prepare("INSERT INTO user_emails (id, user_id, email, label, is_primary) VALUES (UUID(), :uid, :email, 'cadangan', 0)");
+                    $insStmt->execute(['uid' => $userId, 'email' => $cleanBackup]);
+                }
+            }
 
             echo json_encode(["success" => true, "message" => "Profil berhasil diperbarui."]);
         } catch (\Exception $e) {
@@ -1192,11 +1211,11 @@ class AuthController {
                 if ($user) {
                     $_SESSION["user_id"] = $user["id"];
                     $_SESSION["role"] = $user["role"];
-                    $_SESSION["role_id"] = $user["role_id"];
-                    $_SESSION["department_id"] = $user["department_id"];
-                    $_SESSION["name"] = $user["first_name"] . " " . $user["last_name"];
+                    $_SESSION["role_id"] = $user["role_id"] ?? null;
+                    $_SESSION["department_id"] = $user["department_id"] ?? null;
+                    $_SESSION["name"] = trim($user["first_name"] . " " . ($user["last_name"] ?? ""));
                     $_SESSION["email"] = $user["email"];
-                    $_SESSION["profile_picture"] = $user["profile_picture"];
+                    $_SESSION["profile_picture"] = $user["profile_picture"] ?? null;
                     $_SESSION["remember_me"] = true;
                     
                     $jwtPayload = [
