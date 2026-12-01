@@ -1,4 +1,4 @@
-# 🏢 siCare — Sistem Informasi Manajemen Karyawan & Payroll (HRMS)
+# siCare — Sistem Informasi Manajemen Karyawan & Payroll (HRMS)
 
 <p align="center">
   <img src="https://img.shields.io/badge/Platform-Web-blue" alt="Platform Web">
@@ -10,31 +10,31 @@
 
 ---
 
-## 🚀 Fitur Utama (Key Features)
+## Fitur Utama (Key Features)
 
-### 1. 👥 Manajemen Data Karyawan (Employee Profiling & Master Data)
+### 1. Manajemen Data Karyawan (Employee Profiling & Master Data)
 * **Master Karyawan**: Penyimpanan profil lengkap karyawan, NIK/Employee ID, jabatan (*job title*), departemen/divisi, dan kontak.
 * **Verifikasi Identitas & Onboarding**: Unggah berkas KTP, NPWP, foto profil, dan rekening bank secara aman di secured storage.
 * **Role-Based Access Control (RBAC)**: Pembagian hak akses terstruktur untuk Admin, HR Operations, Karyawan, dan Kandidat/Pelamar.
 
-### 2. 📍 Presensi & Manajemen Ketidakhadiran (Attendance & Leaves)
+### 2. Presensi & Manajemen Ketidakhadiran (Attendance & Leaves)
 * **Presensi Mandiri**: Pencatatan kehadiran harian karyawan (*check-in / check-out*) dilengkapi koordinat geolokasi dan status keterlambatan.
 * **Pengajuan Cuti & Izin Digital**: Formulir pengajuan cuti tahunan, sakit, dan izin khusus dengan alur persetujuan (*approval workflow*) bertingkat oleh HR Ops.
 * **Reimbursement**: Pengajuan klaim pengeluaran operasional dengan unggah bukti struk/nota pembayaran.
 
-### 3. 💳 Integrasi Payroll & Finance ERP (finance.lintas.asia)
+### 3. Integrasi Payroll & Finance ERP (finance.lintas.asia)
 * **Sinkronisasi Payroll Real-time**: Terhubung langsung dengan API ERP Keuangan **Finance Lintas Asia** via private API Key.
 * **Filter Slip Gaji Valid**: Hanya menampilkan slip gaji resmi yang telah diverifikasi dan berstatus **Lunas/Paid** (`SUDAH_DIBAYAR`).
 * **Inbound Webhook**: Mendukung penerimaan push data otomatis langsung dari sistem Finance ketika pembayaran gaji disetujui.
 * **Transparansi Slip Gaji Digital**: Karyawan dapat memantau breakdown gaji pokok, tunjangan jabatan, uang makan/transport, bonus, serta potongan resmi (BPJS Ketenagakerjaan, BPJS Kesehatan, PPh 21) dari portal masing-masing.
 
-### 4. 🌐 Portal Rekrutmen & Karir Eksternal (`/careers`)
+### 4. Portal Rekrutmen & Karir Eksternal (`/careers`)
 * Halaman etalase lowongan kerja publik interaktif dengan visual 3D Three.js.
 * Penerimaan berkas lamaran, resume/CV, dan cover letter kandidat secara terpusat.
 
 ---
 
-## 🛠️ Arsitektur & Teknologi (Tech Stack)
+## Arsitektur & Teknologi (Tech Stack)
 
 * **Backend**: PHP 8.x (Custom OOP MVC Architecture)
 * **Database**: MySQL / MariaDB 10.5+
@@ -44,7 +44,7 @@
 
 ---
 
-## ⚙️ Panduan Instalasi Lokal (Setup Guide)
+## Panduan Instalasi Lokal (Setup Guide)
 
 ### 1. Clone Repositori
 ```bash
@@ -84,7 +84,7 @@ php -S 0.0.0.0:8000 -t public
 
 ---
 
-## 🏢 Kepemilikan & Hak Cipta
+## Kepemilikan & Hak Cipta
 
 Dikelola dan dikembangkan oleh Tim Pengembang **Lintas Asia Group**.  
 Hak Cipta © 2026 **Lintas Asia Group**. Seluruh hak cipta dilindungi undang-undang.
