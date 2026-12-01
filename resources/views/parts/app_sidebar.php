@@ -42,7 +42,9 @@ if ($sessRole === 'hr_ops') $roleFolder = 'hrops';
 $menus = [];
 $menus[] = ['title' => 'Beranda', 'icon' => 'dashboard', 'link' => '/' . $roleFolder . '/dashboard'];
 $menus[] = ['title' => 'Changelog Rilis', 'icon' => 'history', 'link' => '/changelogs'];
-$menus[] = ['title' => 'Pedoman Penomoran', 'icon' => 'menu_book', 'link' => '/changelogs/guide'];
+if (in_array($sessRole, ['superadmin', 'admin'])) {
+    $menus[] = ['title' => 'Pedoman Penomoran', 'icon' => 'menu_book', 'link' => '/changelogs/guide'];
+}
 
 switch ($sessRole) {
     case 'candidate':
