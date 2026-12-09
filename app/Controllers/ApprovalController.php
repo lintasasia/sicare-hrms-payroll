@@ -21,12 +21,12 @@ class ApprovalController {
         $origRole = $_SESSION['original_role'] ?? '';
         $isSuperAdmin = ($role === 'superadmin' || $origRole === 'superadmin');
         
-        // Executive, Superadmin, and Admin
-        $allowed = ($isSuperAdmin || in_array($role, ['executive', 'admin']));
+        // Executive and Superadmin only (strict maker-checker separation)
+        $allowed = ($isSuperAdmin || $role === 'executive');
         if (!$allowed) {
             header('Content-Type: application/json');
             http_response_code(403);
-            echo json_encode(['success' => false, 'message' => 'Akses ditolak: Wewenang Eksekutif, Admin, atau Superadmin diperlukan.']);
+            echo json_encode(['success' => false, 'message' => 'Akses ditolak: Wewenang Eksekutif atau Superadmin diperlukan.']);
             exit;
         }
         if ($requireCsrf) {
@@ -93,18 +93,21 @@ class ApprovalController {
 
         try {
             $db = Database::getInstance()->getConnection();
-            
-            // Get the request details
-            $stmt = $db->prepare("SELECT * FROM approval_requests WHERE id = ?");
+            $db->beginTransaction();
+
+            // Lock the request row to prevent duplicate concurrent approvals
+            $stmt = $db->prepare("SELECT * FROM approval_requests WHERE id = ? FOR UPDATE");
             $stmt->execute([$id]);
             $request = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$request) {
+                $db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Request not found']);
                 return;
             }
 
             if ($request['status'] !== 'PENDING') {
+                $db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Request is already processed']);
                 return;
             }
@@ -114,6 +117,7 @@ class ApprovalController {
             $new = $parsedData['new'] ?? null;
 
             if (!$new) {
+                $db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Invalid request data structure']);
                 return;
             }
@@ -122,21 +126,40 @@ class ApprovalController {
             $newDeptId = !empty($new['department_id']) ? $new['department_id'] : null;
             $newJobTitle = $new['job_title'] ?? null;
 
-            // Prevent self-approval (no peer-to-peer or self-approval)
-            if ($targetUserId === $_SESSION['user_id']) {
-                echo json_encode(['success' => false, 'message' => 'Tidak dapat menyetujui mutasi atau perubahan role diri sendiri!']);
+            $roleCurr = $_SESSION['role'] ?? '';
+            $origRoleCurr = $_SESSION['original_role'] ?? '';
+            $isSuperAdmin = ($roleCurr === 'superadmin' || $origRoleCurr === 'superadmin');
+
+            // Prevent self-approval and maker-checker bypass
+            if ($targetUserId === $_SESSION['user_id'] || (!$isSuperAdmin && ($request['requester_id'] ?? '') === $_SESSION['user_id'])) {
+                $db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Tidak dapat menyetujui mutasi atau permintaan yang Anda ajukan sendiri!']);
                 return;
             }
 
-            $db->beginTransaction();
+            // Check target user current role & block superadmin privilege escalation
+            $stmtTargetRole = $db->prepare("SELECT role FROM users WHERE id = ? FOR UPDATE");
+            $stmtTargetRole->execute([$targetUserId]);
+            $targetCurrentRole = $stmtTargetRole->fetchColumn();
+
+            if (!$isSuperAdmin && ($newRole === 'superadmin' || $targetCurrentRole === 'superadmin')) {
+                $db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Mutasi role superadmin hanya dapat dilakukan oleh Superadmin.']);
+                return;
+            }
+
+            // Lookup role_id from roles table to keep role and role_id synchronized
+            $stmtRoleId = $db->prepare("SELECT id FROM roles WHERE name = ? LIMIT 1");
+            $stmtRoleId->execute([$newRole]);
+            $newRoleId = $stmtRoleId->fetchColumn() ?: null;
 
             // 1. Update user
             $stmtUpdate = $db->prepare("
                 UPDATE users 
-                SET role = ?, department_id = ?, job_title = ? 
+                SET role = ?, role_id = COALESCE(?, role_id), department_id = ?, job_title = ? 
                 WHERE id = ?
             ");
-            $stmtUpdate->execute([$newRole, $newDeptId, $newJobTitle, $targetUserId]);
+            $stmtUpdate->execute([$newRole, $newRoleId, $newDeptId, $newJobTitle, $targetUserId]);
 
             // 2. Insert into employment_history
             $historyId = sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
@@ -152,13 +175,18 @@ class ApprovalController {
             ");
             $stmtHistory->execute([$historyId, $targetUserId, $newDeptId, $newJobTitle]);
 
-            // 3. Update request status
+            // 3. Update request status atomically
             $stmtReq = $db->prepare("
                 UPDATE approval_requests 
                 SET status = 'APPROVED', approver_id = ?, updated_at = CURRENT_TIMESTAMP 
-                WHERE id = ?
+                WHERE id = ? AND status = 'PENDING'
             ");
             $stmtReq->execute([$_SESSION['user_id'], $id]);
+            if ($stmtReq->rowCount() !== 1) {
+                $db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Request already processed concurrently.']);
+                return;
+            }
 
             // 4. Log to audit_logs
             $logId = sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
@@ -205,29 +233,30 @@ class ApprovalController {
 
         try {
             $db = Database::getInstance()->getConnection();
+            $db->beginTransaction();
             
-            // Get the request details
-            $stmt = $db->prepare("SELECT * FROM approval_requests WHERE id = ?");
+            // Lock request row
+            $stmt = $db->prepare("SELECT * FROM approval_requests WHERE id = ? FOR UPDATE");
             $stmt->execute([$id]);
             $request = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$request) {
+                $db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Request not found']);
                 return;
             }
 
             if ($request['status'] !== 'PENDING') {
+                $db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Request is already processed']);
                 return;
             }
-
-            $db->beginTransaction();
 
             // Update request status to REJECTED
             $stmtReq = $db->prepare("
                 UPDATE approval_requests 
                 SET status = 'REJECTED', rejection_reason = ?, approver_id = ?, updated_at = CURRENT_TIMESTAMP 
-                WHERE id = ?
+                WHERE id = ? AND status = 'PENDING'
             ");
             $stmtReq->execute([$reason, $_SESSION['user_id'], $id]);
 

@@ -34,8 +34,8 @@ class AttendanceController {
         'wfa_days'           => '',
     ];
 
-    public function __construct(\PDO $db) {
-        $this->db  = $db;
+    public function __construct(?\PDO $db = null) {
+        $this->db  = $db ?? \App\Config\Database::getInstance()->getConnection();
         $this->autoMigrate();
         $this->cfg = $this->loadSettings();
     }
@@ -184,9 +184,9 @@ class AttendanceController {
     // =========================================================================
     public function clockIn() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) session_start();
 
-        if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'employee') {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['employee', 'superadmin', 'admin', 'hr_ops', 'hiring_manager'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
             return;
         }
@@ -227,7 +227,7 @@ class AttendanceController {
         // ── Location detection ────────────────────────────────────────────
         $lat    = isset($_POST['lat']) ? (float)$_POST['lat'] : null;
         $lng    = isset($_POST['lng']) ? (float)$_POST['lng'] : null;
-        $ipAddr = $_SERVER['HTTP_X_REAL_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $ipAddr = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
         $distM  = null;
         $distHomeM = null;
 
@@ -295,12 +295,12 @@ class AttendanceController {
         }
 
         // ── Determine attendance status with grace period ─────────────────
+        $nowMin = (int)date('H') * 60 + (int)date('i');
         $minStartEnabled = ($this->cfg['work_min_start_time_enabled'] ?? 'true') === 'true';
         if ($minStartEnabled) {
             $minStartStr = $this->cfg['work_min_start_time'] ?? '06:00';
             [$minH, $minM] = array_map('intval', explode(':', $minStartStr));
             $minMin = $minH * 60 + $minM;
-            $nowMin = (int)date('H') * 60 + (int)date('i');
             
             if ($nowMin < $minMin) {
                 echo json_encode([
@@ -378,9 +378,9 @@ class AttendanceController {
     // =========================================================================
     public function clockOut() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) session_start();
 
-        if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'employee') {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['employee', 'superadmin', 'admin', 'hr_ops', 'hiring_manager'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
             return;
         }
@@ -411,7 +411,7 @@ class AttendanceController {
 
         $lat = isset($_POST['lat']) ? (float)$_POST['lat'] : null;
         $lng = isset($_POST['lng']) ? (float)$_POST['lng'] : null;
-        $ipAddr = $_SERVER['HTTP_X_REAL_IP'] ?? $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $ipAddr = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 
         // Determine location method and check if device has physical GPS at clock-out
         $userAgent = $_SERVER['HTTP_USER_AGENT'] ?? '';
@@ -440,7 +440,7 @@ class AttendanceController {
             }
         }
 
-        $method = str_starts_with($ipAddr, $this->wifiPrefix()) ? 'WIFI' : ($isPop ? 'POP' : 'GPS');
+        $method = $this->isWifiIp($ipAddr) ? 'WIFI' : ($isPop ? 'POP' : 'GPS');
 
         // Determine clock-out mode with exact same precedence/rules
         $workModeOut = 'WFA';
@@ -784,7 +784,7 @@ class AttendanceController {
     // =========================================================================
     public function hrLogs() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) session_start();
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak. Otoritas manajemen diperlukan.']);
@@ -837,7 +837,12 @@ class AttendanceController {
 
         echo json_encode(['success' => true, 'rows' => $all,
             'stats' => ['total' => count($all), 'hadir' => $hadir, 'terlambat' => $terlambat, 'absent' => $absent],
-            'settings' => $this->cfg,
+            'settings' => array_intersect_key($this->cfg, array_flip([
+                'office_lat', 'office_lng', 'office_radius_m', 'home_radius_m',
+                'work_start_time', 'work_end_time', 'grace_period_min', 'checkout_grace_period_min',
+                'work_min_start_time', 'work_min_start_time_enabled', 'work_min_end_time', 'work_min_end_time_enabled',
+                'wfa_allowed', 'wfa_days', 'weekly_holidays'
+            ])),
         ]);
     }
 
@@ -846,10 +851,14 @@ class AttendanceController {
     // =========================================================================
     public function correct() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) session_start();
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak. Otoritas manajemen diperlukan.']);
+            return;
+        }
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             return;
         }
 
@@ -873,6 +882,10 @@ class AttendanceController {
                 $stmtAtt = $this->db->prepare("SELECT user_id FROM employee_attendance WHERE id = :id");
                 $stmtAtt->execute(['id' => $attId]);
                 $targetUserId = $stmtAtt->fetchColumn();
+                if (!$targetUserId) {
+                    echo json_encode(['success' => false, 'message' => 'Catatan presensi tidak ditemukan.']);
+                    return;
+                }
             }
 
             if (!empty($targetUserId) && $_SESSION['role'] === 'hiring_manager') {
@@ -985,7 +998,7 @@ class AttendanceController {
 
     public function memberMonthly() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) session_start();
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hiring_manager', 'hr_ops', 'admin', 'superadmin'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
@@ -1042,7 +1055,16 @@ class AttendanceController {
         $stmt->execute(['uid' => $userId, 's' => $monthStart, 'e' => $monthEnd]);
         $records = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-        echo json_encode(['success' => true, 'data' => $records, 'settings' => $this->cfg]);
+        echo json_encode([
+            'success' => true,
+            'data' => $records,
+            'settings' => array_intersect_key($this->cfg, array_flip([
+                'office_lat', 'office_lng', 'office_radius_m', 'home_radius_m',
+                'work_start_time', 'work_end_time', 'grace_period_min', 'checkout_grace_period_min',
+                'work_min_start_time', 'work_min_start_time_enabled', 'work_min_end_time', 'work_min_end_time_enabled',
+                'wfa_allowed', 'wfa_days', 'weekly_holidays'
+            ]))
+        ]);
     }
 
     private function generateUuid(): string {

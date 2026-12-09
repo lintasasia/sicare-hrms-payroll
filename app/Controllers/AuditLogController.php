@@ -8,11 +8,11 @@ use PDO;
 class AuditLogController {
     private $db;
 
-    public function __construct(PDO $db) {
+    public function __construct(?\PDO $db = null) {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
-        $this->db = $db;
+        $this->db = $db ?? \App\Config\Database::getInstance()->getConnection();
     }
 
     /**
@@ -158,8 +158,7 @@ class AuditLogController {
         }
 
         // Validate CSRF token
-        $csrfToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-        if (empty($csrfToken) || $csrfToken !== ($_SESSION['csrf_token'] ?? '')) {
+        if (!verify_csrf_token()) {
             echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             exit;
         }
@@ -220,10 +219,17 @@ class AuditLogController {
             exit;
         }
 
-        $stmt = $this->db->query("SELECT `key`, `value` FROM global_settings");
+        $stmt = $this->db->query("
+            SELECT `key`, `value` FROM global_settings
+            WHERE `group` IN ('smtp', 'security', 'general')
+               OR `key` LIKE 'smtp_%'
+               OR `key` LIKE 'max_upload%'
+               OR `key` LIKE 'min_password%'
+               OR `key` LIKE 'require_%'
+        ");
         $settings = [];
         while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $settings[$row['key']] = $row['value'];
+            $settings[$row['key']] = ($row['key'] === 'smtp_password' && $row['value'] !== '') ? '********' : $row['value'];
         }
 
         echo json_encode(['success' => true, 'settings' => $settings]);
@@ -247,8 +253,7 @@ class AuditLogController {
         }
 
         // Validate CSRF token
-        $csrfToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-        if (empty($csrfToken) || $csrfToken !== ($_SESSION['csrf_token'] ?? '')) {
+        if (!verify_csrf_token()) {
             echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             exit;
         }
@@ -277,6 +282,7 @@ class AuditLogController {
         foreach ($input as $key => $value) {
             if ($key === 'csrf_token') continue;
             if (!in_array($key, $allowedKeys)) continue;
+            if ($key === 'smtp_password' && $value === '********') continue;
 
             $label = $this->getSettingLabel($key);
             $group = $this->getSettingGroup($key);
@@ -331,8 +337,7 @@ class AuditLogController {
         }
 
         // Validate CSRF token
-        $csrfToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
-        if (empty($csrfToken) || $csrfToken !== ($_SESSION['csrf_token'] ?? '')) {
+        if (!verify_csrf_token()) {
             echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             exit;
         }
@@ -344,11 +349,16 @@ class AuditLogController {
             $settings[$row['key']] = $row['value'];
         }
 
-        $host = $settings['smtp_host'] ?? '';
-        $port = $settings['smtp_port'] ?? '587';
+        $host = trim((string)($settings['smtp_host'] ?? ''));
+        $port = (int)($settings['smtp_port'] ?? 587);
 
-        if (empty($host)) {
-            echo json_encode(['success' => false, 'message' => 'Konfigurasi SMTP belum diatur. Silakan isi dan simpan terlebih dahulu.']);
+        if (empty($host) || $port < 1 || $port > 65535) {
+            echo json_encode(['success' => false, 'message' => 'Konfigurasi SMTP belum diatur atau port tidak valid.']);
+            exit;
+        }
+
+        if (!validate_external_url_ssrf('https://' . $host . ':' . $port, true)) {
+            echo json_encode(['success' => false, 'message' => 'Host SMTP diblokir karena mengarah ke jaringan lokal atau privat.']);
             exit;
         }
 

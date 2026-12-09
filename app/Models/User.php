@@ -26,9 +26,41 @@ class User {
         if (empty(trim($email)) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return false;
         }
-        $stmt = $this->db->prepare("SELECT * FROM users WHERE email = :email");
-        $stmt->execute(['email' => $email]);
+        $cleanEmail = strtolower(trim($email));
+        $stmt = $this->db->prepare("
+            SELECT u.* FROM users u
+            WHERE LOWER(u.email) = :email
+               OR u.id IN (SELECT user_id FROM user_emails WHERE LOWER(email) = :email_alias)
+            LIMIT 1
+        ");
+        $stmt->execute(['email' => $cleanEmail, 'email_alias' => $cleanEmail]);
         return $stmt->fetch();
+    }
+
+    public function getUserEmails($userId) {
+        $stmt = $this->db->prepare("SELECT email, label, is_primary FROM user_emails WHERE user_id = :user_id ORDER BY is_primary DESC, created_at ASC");
+        $stmt->execute(['user_id' => $userId]);
+        return $stmt->fetchAll();
+    }
+
+    public function addEmail($userId, $email, $label = 'work') {
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+        $cleanEmail = strtolower(trim($email));
+        $stmt = $this->db->prepare("SELECT id FROM user_emails WHERE LOWER(email) = :email LIMIT 1");
+        $stmt->execute(['email' => $cleanEmail]);
+        if ($stmt->fetch()) {
+            return false;
+        }
+        $stmt2 = $this->db->prepare("SELECT id FROM users WHERE LOWER(email) = :email AND id != :user_id LIMIT 1");
+        $stmt2->execute(['email' => $cleanEmail, 'user_id' => $userId]);
+        if ($stmt2->fetch()) {
+            return false;
+        }
+        $id = $this->generateUuid();
+        $ins = $this->db->prepare("INSERT INTO user_emails (id, user_id, email, label, is_primary) VALUES (:id, :user_id, :email, :label, 0)");
+        return $ins->execute(['id' => $id, 'user_id' => $userId, 'email' => $cleanEmail, 'label' => $label]);
     }
 
     public function create($firstName, $lastName, $email, $password, $profilePicture = null) {
@@ -70,6 +102,11 @@ class User {
         ]);
 
         if ($success) {
+            try {
+                $emailId = $this->generateUuid();
+                $stmtEmail = $this->db->prepare("INSERT INTO user_emails (id, user_id, email, label, is_primary) VALUES (:id, :user_id, :email, 'primary', 1)");
+                $stmtEmail->execute(['id' => $emailId, 'user_id' => $id, 'email' => strtolower(trim($email))]);
+            } catch (\Exception $e) {}
             return $id;
         }
         return false;
@@ -79,6 +116,7 @@ class User {
         if (empty(trim($id)) || empty(trim($url))) {
             return false;
         }
+        $url = substr(trim($url), 0, 2048);
         $stmt = $this->db->prepare("UPDATE users SET profile_picture = :url WHERE id = :id");
         return $stmt->execute(['url' => $url, 'id' => $id]);
     }

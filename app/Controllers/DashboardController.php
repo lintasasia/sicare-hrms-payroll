@@ -236,6 +236,11 @@ class DashboardController {
             }
         }
 
+        $path = trim(str_replace(["\0", "\\"], "", (string)$path), "/");
+        if (empty($path) || strpos($path, "..") !== false || !preg_match('/^[a-zA-Z0-9_\/-]+$/', $path)) {
+            $path = "errors/403";
+        }
+
         // Authorize path prefix
         $allowed = false;
         if ($role === "superadmin") {
@@ -249,7 +254,9 @@ class DashboardController {
                 
                 switch ($prefix) {
                     case "employee":
-                        $allowed = ($role === "employee");
+                        $allowed = ($role === "employee")
+                            || (in_array($role, ["hiring_manager", "manager", "hr_ops", "hrops"], true)
+                                && in_array($path, ["employee/attendance", "employee/leaves"], true));
                         break;
                     case "manager":
                         $allowed = ($role === "hiring_manager" || $role === "manager");
@@ -267,18 +274,19 @@ class DashboardController {
                         $allowed = ($role === "recruiter");
                         break;
                     case "candidate":
-                        $allowed = ($role === "candidate" || $role === "employee");
+                        $allowed = ($role === "candidate" || $role === "employee") && $path !== "candidate/apps";
                         break;
                     case "superadmin":
                         if ($path === "superadmin/audit") {
                             $allowed = ($role === "superadmin" || $role === "executive");
+                        } elseif ($path === "superadmin/contracts") {
+                            $allowed = ($role === "superadmin" || $role === "admin" || $role === "hr_ops");
                         } else {
                             $allowed = ($role === "superadmin");
                         }
                         break;
                     default:
-                        // If no matching prefix (e.g. root pages or other views), allow access
-                        $allowed = true;
+                        $allowed = in_array($path, ["changelogs/guide"], true);
                         break;
                 }
             }
@@ -291,14 +299,23 @@ class DashboardController {
         if ($path === "superadmin/approvals/manager") {
             $viewPath = "pages/manager/approvals";
         }
+        if (in_array($path, ["recruiter/profile", "manager/profile", "hrops/profile", "admin/profile", "executive/profile", "superadmin/profile"], true)) {
+            $viewPath = "pages/employee/profile";
+        }
         if (!$allowed) {
             $viewPath = "pages/errors/403";
         }
 
+        $pagesBaseDir = realpath(__DIR__ . "/../../resources/views/pages");
         $fullPath = __DIR__ . "/../../resources/views/" . $viewPath . ".php";
+        $resolvedPath = realpath($fullPath);
+        if ($resolvedPath && $pagesBaseDir && strpos($resolvedPath, $pagesBaseDir . DIRECTORY_SEPARATOR) !== 0) {
+            $viewPath = "pages/errors/403";
+            $fullPath = __DIR__ . "/../../resources/views/" . $viewPath . ".php";
+        }
 
-        // Intercept apps route to point to the dedicated apps empty state
-        if (preg_match('/^[a-z_]+\/apps$/', $path)) {
+        // Intercept apps route to point to the dedicated apps empty state when authorized
+        if ($allowed && $role !== "candidate" && preg_match('/^[a-z_]+\/apps$/', $path)) {
             $viewPath = "pages/apps/index";
             $fullPath = __DIR__ . "/../../resources/views/" . $viewPath . ".php";
         }
@@ -368,8 +385,7 @@ class DashboardController {
         }
 
         // Validate CSRF token
-        $csrfToken = $_POST["csrf_token"] ?? $_SERVER["HTTP_X_CSRF_TOKEN"] ?? "";
-        if (empty($csrfToken) || $csrfToken !== ($_SESSION["csrf_token"] ?? "")) {
+        if (!verify_csrf_token()) {
             echo json_encode(["success" => false, "message" => "Token CSRF tidak valid. Silakan muat ulang halaman."]);
             exit;
         }
@@ -416,8 +432,17 @@ class DashboardController {
                 }
             }
 
-            // 3. Reset all other role sessions
+            // 3. Reset all other role sessions (both MySQL and Redis)
             $myId = $_SESSION["user_id"];
+            $stmtIds = $db->prepare("SELECT id FROM sessions WHERE user_id IS NULL OR user_id != :my_id");
+            $stmtIds->execute(["my_id" => $myId]);
+            $otherSessionIds = $stmtIds->fetchAll(\PDO::FETCH_COLUMN);
+            if (!empty($otherSessionIds)) {
+                $handler = new \App\Session\UnifiedSessionHandler($db);
+                foreach ($otherSessionIds as $sid) {
+                    $handler->destroy((string)$sid);
+                }
+            }
             $stmtSession = $db->prepare("DELETE FROM sessions WHERE user_id IS NULL OR user_id != :my_id");
             $stmtSession->execute(["my_id" => $myId]);
 
@@ -492,26 +517,21 @@ class DashboardController {
                 $mimeType = finfo_file($finfo, $file['tmp_name']);
                 finfo_close($finfo);
                 
-                $allowedMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'image/webp'];
-                if (in_array($mimeType, $allowedMimes)) {
+                $allowedMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+                $extMap = [
+                    'image/png' => 'png',
+                    'image/jpeg' => 'jpg',
+                    'image/gif' => 'gif',
+                    'image/webp' => 'webp'
+                ];
+                if (isset($extMap[$mimeType])) {
                     $uploadDir = __DIR__ . '/../../public/uploads/logos/';
                     if (!file_exists($uploadDir)) {
                         mkdir($uploadDir, 0755, true);
                     }
                     
-                    $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-                    if (empty($ext)) {
-                        $extMap = [
-                            'image/png' => 'png',
-                            'image/jpeg' => 'jpg',
-                            'image/gif' => 'gif',
-                            'image/svg+xml' => 'svg',
-                            'image/webp' => 'webp'
-                        ];
-                        $ext = $extMap[$mimeType] ?? 'png';
-                    }
-                    
-                    $filename = 'logo_' . time() . '_' . mt_rand(100, 999) . '.' . $ext;
+                    $ext = $extMap[$mimeType];
+                    $filename = 'logo_' . bin2hex(random_bytes(8)) . '.' . $ext;
                     $destination = $uploadDir . $filename;
                     
                     if (move_uploaded_file($file['tmp_name'], $destination)) {
@@ -521,15 +541,22 @@ class DashboardController {
                         exit;
                     }
                 } else {
-                    echo json_encode(['success' => false, 'message' => 'Format file logo tidak didukung. Gunakan PNG, JPG, GIF, SVG, atau WebP.']);
+                    echo json_encode(['success' => false, 'message' => 'Format file logo tidak didukung. Gunakan PNG, JPG, GIF, atau WebP.']);
                     exit;
                 }
             }
 
-            $iconMaterial = $_POST["icon_material"] ?? "apps";
-            $iconColor = $_POST["icon_color"] ?? "blue";
-            $portalUrl = $_POST["portal_url"] ?? "";
-            $loginUrl = $_POST["login_url"] ?? "";
+            $iconMaterial = preg_replace('/[^a-zA-Z0-9_-]/', '', (string)($_POST["icon_material"] ?? "apps")) ?: "apps";
+            $iconColor = trim((string)($_POST["icon_color"] ?? "blue"));
+            if (!preg_match('/^(#[0-9a-fA-F]{3,8}|[a-zA-Z0-9_-]{1,30})$/', $iconColor)) {
+                $iconColor = "blue";
+            }
+            $portalUrl = trim((string)($_POST["portal_url"] ?? ""));
+            $loginUrl = trim((string)($_POST["login_url"] ?? ""));
+            if ((!empty($portalUrl) && !is_safe_url($portalUrl, true)) || (!empty($loginUrl) && !is_safe_url($loginUrl, true)) || (!empty($logoUrl) && !is_safe_url($logoUrl, true))) {
+                echo json_encode(["success" => false, "message" => "URL Portal, Login, atau Logo harus berupa URL http/https atau path relatif yang valid."]);
+                exit;
+            }
             $visibilityType = $_POST["visibility_type"] ?? "global";
             
             $allowedRoles = $_POST["allowed_roles"] ?? null;

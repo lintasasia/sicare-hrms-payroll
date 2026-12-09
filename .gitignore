@@ -60,3 +60,15 @@ auth.json
 database/database.sqlite
 storage/secured_storage/*
 !storage/secured_storage/.gitkeep
+
+# Server configuration
+.user.ini
+
+# User uploads & documents
+/public/uploads/*
+!/public/uploads/.gitkeep
+!/public/uploads/.htaccess
+
+# ACME Challenge tokens
+/public/.well-known/acme-challenge/*
+!/public/.well-known/acme-challenge/.gitkeep

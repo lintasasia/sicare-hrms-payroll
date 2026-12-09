@@ -68,6 +68,8 @@ switch ($sessRole) {
         $menus[] = ['title' => 'Kontrak & Offering', 'icon' => 'history_edu', 'link' => '/recruiter/offerings'];
         break;
     case 'hiring_manager':
+        $menus[] = ['title' => 'Presensi Mandiri', 'icon' => 'alarm_on', 'link' => '/employee/attendance'];
+        $menus[] = ['title' => 'Cuti & Izin Saya', 'icon' => 'event_note', 'link' => '/employee/leaves'];
         $menus[] = ['title' => 'Anggota Tim', 'icon' => 'group', 'link' => '/manager/team'];
         $menus[] = ['title' => 'Permintaan Tenaga Kerja', 'icon' => 'person_add', 'link' => '/manager/requisitions'];
         $menus[] = ['title' => 'Review Kandidat', 'icon' => 'preview', 'link' => '/manager/candidates'];
@@ -76,11 +78,14 @@ switch ($sessRole) {
         $menus[] = ['title' => 'Refleksi Tim', 'icon' => 'psychology', 'link' => '/manager/reflection'];
         break;
     case 'hr_ops':
-        $menus[] = ['title' => 'Verifikasi Onboarding', 'icon' => 'rule', 'link' => '/hrops/onboarding'];
-        $menus[] = ['title' => 'Master Data Karyawan', 'icon' => 'group', 'link' => '/hrops/employees'];
-        $menus[] = ['title' => 'Verifikasi Data', 'icon' => 'verified_user', 'link' => '/hrops/verifications'];
+        $menus[] = ['title' => 'Presensi Mandiri', 'icon' => 'alarm_on', 'link' => '/employee/attendance'];
+        $menus[] = ['title' => 'Cuti & Izin Saya', 'icon' => 'event_note', 'link' => '/employee/leaves'];
         $menus[] = ['title' => 'Pemrosesan Penggajian', 'icon' => 'account_balance_wallet', 'link' => '/hrops/payroll'];
+        $menus[] = ['title' => 'Verifikasi Klaim', 'icon' => 'receipt_long', 'link' => '/hrops/reimbursements'];
         $menus[] = ['title' => 'Sinkronisasi Finance', 'icon' => 'sync_alt', 'link' => '/hrops/finance-sync'];
+        $menus[] = ['title' => 'Master Data Karyawan', 'icon' => 'group', 'link' => '/hrops/employees'];
+        $menus[] = ['title' => 'Verifikasi Onboarding', 'icon' => 'rule', 'link' => '/hrops/onboarding'];
+        $menus[] = ['title' => 'Verifikasi Data', 'icon' => 'verified_user', 'link' => '/hrops/verifications'];
         $menus[] = ['title' => 'Refleksi Karyawan', 'icon' => 'psychology', 'link' => '/hrops/reflection'];
         break;
     case 'admin':
@@ -96,6 +101,7 @@ switch ($sessRole) {
         $menus[] = ['title' => 'Analitik Refleksi', 'icon' => 'psychology', 'link' => '/executive/reflection'];
         break;
     case 'superadmin':
+        $menus[] = ['title' => 'Pratinjau Dokumen Legal', 'icon' => 'history_edu', 'link' => '/superadmin/contracts'];
         $menus[] = ['title' => 'Manajemen Pengguna', 'icon' => 'manage_accounts', 'link' => '/superadmin/users'];
         $menus[] = ['title' => 'Sinkronisasi Finance', 'icon' => 'sync_alt', 'link' => '/superadmin/finance-sync'];
         $menus[] = ['title' => 'Konfigurasi Global', 'icon' => 'settings', 'link' => '/superadmin/settings'];
@@ -112,22 +118,31 @@ $currentUri = '/' . trim($requestUri, '/');
 ?>
 <aside id="appSidebar" class="fixed top-0 left-0 h-screen lg:top-4 lg:h-[calc(100vh-2rem)] w-72 lg:w-20 lg:hover:w-72 xl:w-72 bg-surface-container-lowest border-r lg:border border-outline-variant/15 lg:rounded-2xl flex flex-col justify-between py-6 px-4 lg:px-2 lg:hover:px-4 xl:px-4 z-40 -translate-x-full lg:translate-x-0 transition-all duration-300 ease-in-out shadow-[4px_4px_30px_rgba(0,6,102,0.05)] group">
     <!-- Brand Logo, Desktop Toggle and Mobile Close Button -->
-    <!-- Brand Logo, Desktop Toggle and Mobile Close Button -->
-    <div class="brand-logo-container flex items-center justify-between px-3 lg:px-2 lg:group-hover:px-3 xl:px-3 mb-6 flex-shrink-0">
-        <a href="/<?= $roleFolder ?>/dashboard" data-spa class="brand-logo-link text-2xl font-black text-primary font-headline tracking-tight flex items-center gap-2.5 hover:opacity-90 transition-opacity">
+    <?php
+    $brandParts = explode(' ', $appName, 2);
+    $brandFirst = $brandParts[0] ?? $appName;
+    $brandSub = $brandParts[1] ?? '';
+    ?>
+    <div class="brand-logo-container flex items-center justify-between px-3 lg:px-2 lg:group-hover:px-3 xl:px-3 mb-6 flex-shrink-0 min-w-0">
+        <a href="/<?= $roleFolder ?>/dashboard" data-spa class="brand-logo-link flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden hover:opacity-90 transition-opacity">
             <?php if ($appLogoType === 'image' && !empty($appLogoImage)): ?>
-                <img src="<?= htmlspecialchars($appLogoImage) ?>" class="brand-logo-icon h-9 w-auto object-contain flex-shrink-0" alt="Logo" />
+                <img src="<?= htmlspecialchars($appLogoImage) ?>" class="brand-logo-icon h-9 w-9 object-contain flex-shrink-0 rounded-lg" alt="Logo" />
             <?php else: ?>
                 <span class="brand-logo-icon material-symbols-outlined text-primary text-3xl font-bold flex-shrink-0"><?= htmlspecialchars($appLogoIcon) ?></span>
             <?php endif; ?>
-            <span class="brand-text bg-gradient-to-r from-primary to-blue-800 bg-clip-text text-transparent whitespace-nowrap"><?= htmlspecialchars($appName) ?></span>
+            <div class="brand-text flex flex-col min-w-0 overflow-hidden text-left">
+                <span class="text-sm font-black bg-gradient-to-r from-primary to-blue-800 bg-clip-text text-transparent truncate leading-tight font-headline"><?= htmlspecialchars($brandFirst) ?></span>
+                <?php if (!empty($brandSub)): ?>
+                    <span class="text-[10px] font-bold text-on-surface-variant/75 truncate tracking-tight leading-tight mt-0.5"><?= htmlspecialchars($brandSub) ?></span>
+                <?php endif; ?>
+            </div>
         </a>
         <!-- Desktop Sidebar Toggle (Gemini Style) -->
-        <button id="desktopSidebarToggle" class="hidden lg:flex p-1.5 text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-all items-center justify-center cursor-pointer select-none">
+        <button id="desktopSidebarToggle" class="hidden lg:flex p-1.5 text-on-surface-variant hover:bg-surface-container-high rounded-lg transition-all items-center justify-center cursor-pointer select-none flex-shrink-0 ml-1">
             <span class="material-symbols-outlined text-lg">side_navigation</span>
         </button>
         <!-- Close Button (Mobile Only, using matching Gemini style icon) -->
-        <button id="mobileSidebarClose" class="lg:hidden p-2 text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors flex items-center justify-center">
+        <button id="mobileSidebarClose" class="lg:hidden p-2 text-on-surface-variant hover:bg-surface-container-high rounded-full transition-colors flex items-center justify-center flex-shrink-0 ml-1">
             <span class="material-symbols-outlined">side_navigation</span>
         </button>
     </div>

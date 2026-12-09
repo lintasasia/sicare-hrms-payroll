@@ -63,10 +63,17 @@ class SettingsController {
      */
     public function save() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['superadmin', 'admin', 'hr_ops'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
+            return;
+        }
+
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid. Silakan muat ulang halaman.']);
             return;
         }
 
@@ -93,36 +100,38 @@ class SettingsController {
             'finance_api_key',
             'finance_api_timeout',
         ];
+        if (($_SESSION['role'] ?? '') === 'superadmin') {
+            $allowed[] = 'system_api_key';
+        }
 
         try {
             // Handle Logo File Upload if present
             if (isset($_FILES['app_logo_file']) && $_FILES['app_logo_file']['error'] === UPLOAD_ERR_OK) {
                 $file = $_FILES['app_logo_file'];
-                $allowedMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/svg+xml'];
+                if ($file['size'] > 2097152) {
+                    echo json_encode(['success' => false, 'message' => 'Ukuran file logo maksimal 2MB.']);
+                    return;
+                }
+                $extMap = [
+                    'image/png' => 'png',
+                    'image/jpeg' => 'jpg',
+                    'image/gif' => 'gif',
+                    'image/webp' => 'webp'
+                ];
                 
                 // Validate MIME via finfo
                 $finfo = finfo_open(FILEINFO_MIME_TYPE);
                 $mimeType = finfo_file($finfo, $file['tmp_name']);
                 finfo_close($finfo);
                 
-                if (in_array($mimeType, $allowedMimes)) {
+                if (isset($extMap[$mimeType])) {
                     $uploadDir = __DIR__ . '/../../public/uploads/logos/';
                     if (!file_exists($uploadDir)) {
                         mkdir($uploadDir, 0755, true);
                     }
                     
-                    $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-                    if (empty($ext)) {
-                        $extMap = [
-                            'image/png' => 'png',
-                            'image/jpeg' => 'jpg',
-                            'image/gif' => 'gif',
-                            'image/svg+xml' => 'svg'
-                        ];
-                        $ext = $extMap[$mimeType] ?? 'png';
-                    }
-                    
-                    $filename = 'app_logo_' . time() . '.' . $ext;
+                    $ext = $extMap[$mimeType];
+                    $filename = 'app_logo_' . bin2hex(random_bytes(8)) . '.' . $ext;
                     $destination = $uploadDir . $filename;
                     
                     if (move_uploaded_file($file['tmp_name'], $destination)) {
@@ -132,14 +141,37 @@ class SettingsController {
                         return;
                     }
                 } else {
-                    echo json_encode(['success' => false, 'message' => 'Format file logo tidak didukung. Gunakan PNG, JPG, GIF, atau SVG.']);
+                    echo json_encode(['success' => false, 'message' => 'Format file logo tidak didukung. Gunakan PNG, JPG, GIF, atau WebP.']);
                     return;
                 }
             }
 
             foreach ($allowed as $key) {
                 if (isset($_POST[$key])) {
-                    $val = trim($_POST[$key]);
+                    $val = trim((string)$_POST[$key]);
+                    if ($key === 'system_api_key' && strlen($val) < 16) {
+                        echo json_encode(['success' => false, 'message' => 'System API Key minimal 16 karakter.']);
+                        return;
+                    }
+                    if ($key === 'finance_api_url' && $val !== '') {
+                        if (!validate_external_url_ssrf($val, true)) {
+                            echo json_encode(['success' => false, 'message' => 'URL Finance API tidak valid atau mengarah ke jaringan privat.']);
+                            return;
+                        }
+                        if (!in_array($_SESSION['role'], ['superadmin', 'admin'], true) && empty(trim((string)($_POST['finance_api_key'] ?? '')))) {
+                            $currentUrl = $this->get('finance_api_url', '');
+                            if ($currentUrl !== '' && $currentUrl !== $val) {
+                                echo json_encode(['success' => false, 'message' => 'Hanya Admin/Superadmin yang dapat mengubah Base URL Finance API tanpa menyertakan API Key baru.']);
+                                return;
+                            }
+                        }
+                    }
+                    if (in_array($key, ['work_start_time', 'work_min_start_time', 'work_end_time', 'work_min_end_time']) && $val !== '') {
+                        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $val)) {
+                            echo json_encode(['success' => false, 'message' => "Format waktu '{$key}' harus HH:MM (00:00 - 23:59)."]);
+                            return;
+                        }
+                    }
                     // Auto-normalize commas to dots for coordinate decimals
                     if (in_array($key, ['office_lat', 'office_lng'])) {
                         $val = str_replace(',', '.', $val);
@@ -187,13 +219,16 @@ class SettingsController {
                     $this->set($key, $val);
                 }
             }
-            // wfa_days can be empty (means all days allowed)
-            if (!isset($_POST['wfa_days'])) {
-                $this->set('wfa_days', '');
-            }
-            // weekly_holidays can be empty
-            if (!isset($_POST['weekly_holidays'])) {
-                $this->set('weekly_holidays', '');
+            $isAttendanceForm = isset($_POST['office_lat']) || isset($_POST['work_start_time']) || ($_POST['settings_section'] ?? '') === 'attendance';
+            if ($isAttendanceForm) {
+                // wfa_days can be empty (means all days allowed)
+                if (!isset($_POST['wfa_days'])) {
+                    $this->set('wfa_days', '');
+                }
+                // weekly_holidays can be empty
+                if (!isset($_POST['weekly_holidays'])) {
+                    $this->set('weekly_holidays', '');
+                }
             }
 
             echo json_encode([
@@ -219,10 +254,16 @@ class SettingsController {
      */
     public function addHoliday() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['superadmin', 'admin', 'hr_ops'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
+            return;
+        }
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             return;
         }
 
@@ -258,10 +299,16 @@ class SettingsController {
      */
     public function deleteHoliday() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['superadmin', 'admin', 'hr_ops'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
+            return;
+        }
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             return;
         }
 
@@ -287,10 +334,16 @@ class SettingsController {
      */
     public function updateHoliday() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['superadmin', 'admin', 'hr_ops'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
+            return;
+        }
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             return;
         }
 
@@ -326,7 +379,9 @@ class SettingsController {
      */
     public function fetchGoogleHolidays() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['superadmin', 'admin', 'hr_ops'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
             return;
@@ -421,10 +476,16 @@ class SettingsController {
      */
     public function importGoogleHolidays() {
         header('Content-Type: application/json');
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['superadmin', 'admin', 'hr_ops'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
+            return;
+        }
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
             return;
         }
 
@@ -482,6 +543,10 @@ class SettingsController {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
             return;
         }
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $input = json_decode(file_get_contents('php://input'), true);
         if (!$input) {
@@ -490,11 +555,27 @@ class SettingsController {
 
         $url = trim($input['url'] ?? '');
         $key = trim($input['key'] ?? '');
-        $timeout = isset($input['timeout']) && is_numeric($input['timeout']) ? (int)$input['timeout'] : 8;
+        $timeout = isset($input['timeout']) && is_numeric($input['timeout']) ? max(1, min(30, (int)$input['timeout'])) : 8;
 
-        if (!$url || !$key) {
-            $url = $this->get('finance_api_url', $_ENV['FINANCE_API_URL'] ?? 'https://finance.lintas.asia/api/v1');
-            $key = $this->get('finance_api_key', $_ENV['FINANCE_API_KEY'] ?? '');
+        $storedUrl = $this->get('finance_api_url', $_ENV['FINANCE_API_URL'] ?? 'https://finance.lintas.asia/api/v1');
+        $storedKey = $this->get('finance_api_key', $_ENV['FINANCE_API_KEY'] ?? '');
+
+        if (!empty($url)) {
+            if (!validate_external_url_ssrf($url, true)) {
+                echo json_encode(['success' => false, 'message' => 'URL Finance API tidak valid atau diblokir oleh kebijakan SSRF.']);
+                return;
+            }
+            // Prevent stored API key exfiltration if caller overrides URL without providing a key
+            if (empty($key) && $url !== $storedUrl) {
+                echo json_encode(['success' => false, 'message' => 'API Key wajib disertakan saat menguji URL baru.']);
+                return;
+            }
+        } else {
+            $url = $storedUrl;
+        }
+
+        if (empty($key)) {
+            $key = $storedKey;
         }
 
         try {

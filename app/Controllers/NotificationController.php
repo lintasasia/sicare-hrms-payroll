@@ -32,8 +32,8 @@ class NotificationController {
             exit;
         }
 
-        // Disable attendance SSE notifications for Superadmin role or when Superadmin is impersonating
-        if ($userRole === 'superadmin' || $origRole === 'superadmin') {
+        // Disable attendance SSE notifications for Superadmin or Candidate roles
+        if ($userRole === 'superadmin' || $origRole === 'superadmin' || $userRole === 'candidate') {
             header('Content-Type: text/event-stream');
             header('Cache-Control: no-cache');
             header('Connection: keep-alive');
@@ -150,9 +150,9 @@ class NotificationController {
 
         // --- 3. Business Event Notifications ---
         try {
-            // A. Manager Pending Approvals
+            // A. Manager Pending Approvals (always fetch current department_id from DB)
             if (in_array($userRole, ['hiring_manager', 'manager'])) {
-                if (empty($userDeptId) && !empty($userId)) {
+                if (!empty($userId)) {
                     $stmtDept = $db->prepare("SELECT department_id FROM users WHERE id = ?");
                     $stmtDept->execute([$userId]);
                     $userDeptId = $stmtDept->fetchColumn() ?: null;

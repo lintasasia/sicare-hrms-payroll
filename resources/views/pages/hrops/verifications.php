@@ -48,24 +48,28 @@ function getFieldLabel($field) {
     return $labels[$field] ?? $field;
 }
 
-function getCategoryLabel($category) {
-    $labels = [
-        'kependudukan' => 'Kependudukan',
-        'finansial' => 'Finansial',
-        'pajak_asuransi' => 'Pajak & Asuransi',
-        'data_pribadi' => 'Data Pribadi'
-    ];
-    return $labels[$category] ?? $category;
+if (!function_exists('getVerificationCategoryLabel')) {
+    function getVerificationCategoryLabel($category) {
+        $labels = [
+            'kependudukan' => 'Kependudukan',
+            'finansial' => 'Finansial',
+            'pajak_asuransi' => 'Pajak & Asuransi',
+            'data_pribadi' => 'Data Pribadi'
+        ];
+        return $labels[$category] ?? $category;
+    }
 }
 
-function getCategoryColor($category) {
-    $colors = [
-        'kependudukan' => 'text-teal-700 bg-teal-50',
-        'finansial' => 'text-indigo-700 bg-indigo-50',
-        'pajak_asuransi' => 'text-orange-700 bg-orange-50',
-        'data_pribadi' => 'text-pink-700 bg-pink-50'
-    ];
-    return $colors[$category] ?? 'text-gray-700 bg-gray-50';
+if (!function_exists('getVerificationCategoryColor')) {
+    function getVerificationCategoryColor($category) {
+        $colors = [
+            'kependudukan' => 'text-teal-700 bg-teal-50',
+            'finansial' => 'text-indigo-700 bg-indigo-50',
+            'pajak_asuransi' => 'text-orange-700 bg-orange-50',
+            'data_pribadi' => 'text-pink-700 bg-pink-50'
+        ];
+        return $colors[$category] ?? 'text-gray-700 bg-gray-50';
+    }
 }
 ?>
 
@@ -209,8 +213,8 @@ function getCategoryColor($category) {
                             $fullName = $r['first_name'] . ' ' . $r['last_name'];
                             $initials = strtoupper(substr($r['first_name'], 0, 1) . (isset($r['last_name'][0]) ? substr($r['last_name'], 0, 1) : ''));
                             $position = $r['job_title'] ?: getEmployeePosition($r['email']);
-                            $catLabel = getCategoryLabel($r['category']);
-                            $catColor = getCategoryColor($r['category']);
+                            $catLabel = getVerificationCategoryLabel($r['category']);
+                            $catColor = getVerificationCategoryColor($r['category']);
                             $fieldLabel = getFieldLabel($r['field']);
                         ?>
                             <tr class="hover:bg-surface-container-low/30 transition-colors duration-200" id="row_<?= $r['id'] ?>" data-name="<?= strtolower(htmlspecialchars($fullName)) ?>" data-category="<?= htmlspecialchars($r['category']) ?>" data-status="<?= htmlspecialchars($r['status']) ?>">
@@ -340,19 +344,20 @@ function getCategoryColor($category) {
 
     // View uploaded documents with secure preview popups
     window.viewDocument = function viewDocument(fileName, title, docType) {
-        const isPdf = fileName.toLowerCase().endsWith('.pdf');
+        const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        const isPdf = String(fileName).toLowerCase().endsWith('.pdf');
         const fileUrl = `/hrops/verifications/view_file?file=${encodeURIComponent(fileName)}`;
         
         let htmlContent = `
             <div class="text-left space-y-2 mt-2">
-                <p class="text-xs text-on-surface-variant"><strong>Kategori:</strong> ${docType}</p>
-                <p class="text-xs text-on-surface-variant font-mono"><strong>Nama Berkas:</strong> ${fileName}</p>
+                <p class="text-xs text-on-surface-variant"><strong>Kategori:</strong> ${escHtml(docType)}</p>
+                <p class="text-xs text-on-surface-variant font-mono"><strong>Nama Berkas:</strong> ${escHtml(fileName)}</p>
                 <p class="text-[10px] text-green-700 bg-green-50 px-2 py-1 rounded inline-block font-bold">MIME TYPE VALID: Verified via Server finfo</p>
             </div>
         `;
 
         const swalConfig = {
-            title: title,
+            title: escHtml(title),
             showDenyButton: true,
             confirmButtonText: 'Tutup Dokumen',
             denyButtonText: '<span class="material-symbols-outlined text-xs" style="vertical-align: middle; margin-right: 4px;">download</span>Unduh Berkas',
@@ -365,23 +370,26 @@ function getCategoryColor($category) {
                 <div class="mt-4 p-6 bg-surface-container-low rounded-xl border border-outline-variant/10 flex flex-col items-center justify-center">
                     <span class="material-symbols-outlined text-6xl text-red-600 mb-2">picture_as_pdf</span>
                     <p class="text-xs font-bold text-on-surface">Dokumen PDF Terdeteksi</p>
-                    <a href="${fileUrl}" target="_blank" class="mt-3 bg-primary hover:bg-primary/95 text-white font-bold text-xs py-2 px-4 rounded flex items-center gap-1.5 transition-all">
+                    <a href="${fileUrl}" target="_blank" rel="noopener noreferrer" class="mt-3 bg-primary hover:bg-primary/95 text-white font-bold text-xs py-2 px-4 rounded flex items-center gap-1.5 transition-all">
                         <span class="material-symbols-outlined text-sm">open_in_new</span> Buka PDF di Tab Baru
                     </a>
                 </div>
             `;
         } else {
-            const escapedUrl = fileUrl.replace(/'/g, "\\'");
             swalConfig.html = htmlContent + `
-                <div class="mt-4 bg-surface-container-low/50 p-2 rounded-xl border border-outline-variant/15 text-center group cursor-pointer" onclick="window.openFullscreenImage('${escapedUrl}')" title="Klik untuk memperbesar layar penuh">
+                <div class="mt-4 bg-surface-container-low/50 p-2 rounded-xl border border-outline-variant/15 text-center group cursor-pointer js-verif-fullscreen-trigger" title="Klik untuk memperbesar layar penuh">
                     <div class="relative overflow-hidden rounded-lg">
-                        <img src="${fileUrl}" alt="${title}" class="max-h-[45vh] max-w-full mx-auto object-contain rounded-lg shadow-sm transition-transform duration-300 group-hover:scale-[1.02]" />
+                        <img src="${fileUrl}" alt="${escHtml(title)}" class="max-h-[45vh] max-w-full mx-auto object-contain rounded-lg shadow-sm transition-transform duration-300 group-hover:scale-[1.02]" />
                         <div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-white text-xs font-bold backdrop-blur-[1px]">
                             <span class="material-symbols-outlined text-base">zoom_in</span> Klik Untuk Perbesar (Full Screen)
                         </div>
                     </div>
                 </div>
             `;
+            swalConfig.didOpen = (popup) => {
+                const el = popup.querySelector('.js-verif-fullscreen-trigger');
+                if (el) el.addEventListener('click', () => window.openFullscreenImage(fileUrl));
+            };
         }
 
         Swal.fire(swalConfig).then((result) => {

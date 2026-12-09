@@ -7,7 +7,7 @@ use PDO;
 
 class EmployeeMasterController {
     
-    private function checkAccess(bool $requireCsrf = false) {
+    private function checkAccess(bool $requireCsrf = false, bool $allowHiringManager = false) {
         // Safe session start: only start if not already active
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
@@ -19,7 +19,11 @@ class EmployeeMasterController {
             exit;
         }
         $role = $_SESSION['role'] ?? '';
-        $allowed = in_array($role, ['hr_ops', 'superadmin', 'admin', 'hiring_manager']);
+        $allowedRoles = ['hr_ops', 'superadmin', 'admin'];
+        if ($allowHiringManager) {
+            $allowedRoles[] = 'hiring_manager';
+        }
+        $allowed = in_array($role, $allowedRoles, true);
         if (!$allowed) {
             header('Content-Type: application/json');
             http_response_code(403);
@@ -82,7 +86,7 @@ class EmployeeMasterController {
     }
 
     public function list() {
-        $this->checkAccess();
+        $this->checkAccess(false, true);
         header('Content-Type: application/json');
         
         try {
@@ -122,7 +126,7 @@ class EmployeeMasterController {
                 $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             } else {
-                // admin, hr_ops, superadmin: see ALL users (no division restriction)
+                // admin, hr_ops, superadmin: see ALL users (sensitive fields stripped below)
                 $stmt = $db->query("
                     SELECT u.*, d.name AS department_name,
                            la.attempts AS failed_attempts, la.locked_until AS lockout_time
@@ -134,8 +138,9 @@ class EmployeeMasterController {
                 $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
             }
             
-            // Format empty profile pictures to use dynamic cascade logic
+            // Strip sensitive secrets & format empty profile pictures
             foreach ($users as &$u) {
+                unset($u['password_hash'], $u['remember_token'], $u['profile_reset_token'], $u['reset_token']);
                 if (empty($u['profile_picture'])) {
                     $u['profile_picture'] = "https://www.gravatar.com/avatar/" . md5(strtolower(trim($u['email']))) . "?d=identicon";
                 }
@@ -228,10 +233,14 @@ class EmployeeMasterController {
             }
         }
 
-        // admin cannot promote to superadmin unless they are superadmin
+        // admin cannot promote to superadmin unless they are superadmin; hr_ops cannot assign admin/executive/superadmin
         $currentRole = $_SESSION['role'];
         if ($role === 'superadmin' && $currentRole !== 'superadmin') {
             echo json_encode(['success' => false, 'message' => 'Tidak memiliki izin mengatur role superadmin.']);
+            return;
+        }
+        if ($currentRole === 'hr_ops' && in_array($role, ['admin', 'executive', 'superadmin'], true)) {
+            echo json_encode(['success' => false, 'message' => 'HR Operations tidak memiliki izin mengatur role admin atau eksekutif.']);
             return;
         }
 
@@ -254,24 +263,27 @@ class EmployeeMasterController {
                     mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
                 );
 
-                $password_hash = password_hash(!empty($password) ? $password : 'SiCare@2026!', PASSWORD_DEFAULT);
+                $password_hash = password_hash(!empty($password) ? $password : bin2hex(random_bytes(16)), PASSWORD_DEFAULT);
 
                 $resolvedPic = resolveProfilePicture($email);
+                $stmtRoleUuid = $db->prepare("SELECT id FROM roles WHERE name = ? LIMIT 1");
+                $stmtRoleUuid->execute([$role]);
+                $role_id_uuid = $stmtRoleUuid->fetchColumn() ?: null;
 
                 $stmt = $db->prepare("INSERT INTO users (
-                    id, employee_id, first_name, last_name, email, role, job_title, base_salary, annual_leave_quota, password_hash, department_id,
+                    id, employee_id, first_name, last_name, email, role, role_id, job_title, base_salary, annual_leave_quota, password_hash, department_id,
                     no_telepon, alamat_domisili, ktp_nik, nama_sesuai_ktp, alamat_ktp, bank_name, bank_account_number, npwp_number, bpjs_tk, bpjs_kes,
                     tanggal_lahir, status_pernikahan, jenis_kelamin, reimburse_plafon_medis, reimburse_plafon_transport, reimburse_plafon_operasional, reimburse_plafon_makan,
                     uniform_size, emergency_name, emergency_relation, emergency_phone, id_kartu, id_qrcode, profile_picture
                 ) VALUES (
-                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?, ?,
                     ?, ?, ?, ?, ?, ?, ?
                 )");
                 
                 $stmt->execute([
-                    $uuid, $employee_id, $first_name, $last_name, $email, $role, $job_title, $base_salary, $annual_leave_quota, $password_hash, $department_id,
+                    $uuid, $employee_id, $first_name, $last_name, $email, $role, $role_id_uuid, $job_title, $base_salary, $annual_leave_quota, $password_hash, $department_id,
                     $no_telepon, $alamat_domisili, $ktp_nik, $nama_sesuai_ktp, $alamat_ktp, $bank_name, $bank_account_number, $npwp_number, $bpjs_tk, $bpjs_kes,
                     $tanggal_lahir, $status_pernikahan, $jenis_kelamin, $reimburse_plafon_medis, $reimburse_plafon_transport, $reimburse_plafon_operasional, $reimburse_plafon_makan,
                     $uniform_size, $emergency_name, $emergency_relation, $emergency_phone, $id_kartu, $id_qrcode, $resolvedPic
@@ -299,15 +311,19 @@ class EmployeeMasterController {
                 $currentUserRole = $_SESSION['role'] ?? 'hr_ops';
                 
                 if ($currentUserRole === 'superadmin') {
-                    // superadmin updates directly
+                    // superadmin updates directly (also synchronize role_id)
+                    $stmtRoleUuid = $db->prepare("SELECT id FROM roles WHERE name = ? LIMIT 1");
+                    $stmtRoleUuid->execute([$role]);
+                    $role_id_uuid = $stmtRoleUuid->fetchColumn() ?: null;
+
                     $query  = "UPDATE users SET 
-                        employee_id = ?, first_name = ?, last_name = ?, email = ?, role = ?, job_title = ?, base_salary = ?, annual_leave_quota = ?, department_id = ?,
+                        employee_id = ?, first_name = ?, last_name = ?, email = ?, role = ?, role_id = COALESCE(?, role_id), job_title = ?, base_salary = ?, annual_leave_quota = ?, department_id = ?,
                         no_telepon = ?, alamat_domisili = ?, ktp_nik = ?, nama_sesuai_ktp = ?, alamat_ktp = ?, bank_name = ?, bank_account_number = ?, npwp_number = ?, bpjs_tk = ?, bpjs_kes = ?, 
                         tanggal_lahir = ?, status_pernikahan = ?, jenis_kelamin = ?, reimburse_plafon_medis = ?, reimburse_plafon_transport = ?, reimburse_plafon_operasional = ?, reimburse_plafon_makan = ?,
                         uniform_size = ?, emergency_name = ?, emergency_relation = ?, emergency_phone = ?, id_kartu = ?, id_qrcode = ?
                         WHERE id = ?";
                     $params = [
-                        $employee_id, $first_name, $last_name, $email, $role, $job_title, $base_salary, $annual_leave_quota, $department_id,
+                        $employee_id, $first_name, $last_name, $email, $role, $role_id_uuid, $job_title, $base_salary, $annual_leave_quota, $department_id,
                         $no_telepon, $alamat_domisili, $ktp_nik, $nama_sesuai_ktp, $alamat_ktp, $bank_name, $bank_account_number, $npwp_number, $bpjs_tk, $bpjs_kes,
                         $tanggal_lahir, $status_pernikahan, $jenis_kelamin, $reimburse_plafon_medis, $reimburse_plafon_transport, $reimburse_plafon_operasional, $reimburse_plafon_makan,
                         $uniform_size, $emergency_name, $emergency_relation, $emergency_phone, $id_kartu, $id_qrcode,
@@ -317,13 +333,13 @@ class EmployeeMasterController {
                     if (!empty($password)) {
                         $password_hash = password_hash($password, PASSWORD_DEFAULT);
                         $query  = "UPDATE users SET 
-                            employee_id = ?, first_name = ?, last_name = ?, email = ?, role = ?, job_title = ?, base_salary = ?, annual_leave_quota = ?, department_id = ?, password_hash = ?,
+                            employee_id = ?, first_name = ?, last_name = ?, email = ?, role = ?, role_id = COALESCE(?, role_id), job_title = ?, base_salary = ?, annual_leave_quota = ?, department_id = ?, password_hash = ?,
                             no_telepon = ?, alamat_domisili = ?, ktp_nik = ?, nama_sesuai_ktp = ?, alamat_ktp = ?, bank_name = ?, bank_account_number = ?, npwp_number = ?, bpjs_tk = ?, bpjs_kes = ?, 
                             tanggal_lahir = ?, status_pernikahan = ?, jenis_kelamin = ?, reimburse_plafon_medis = ?, reimburse_plafon_transport = ?, reimburse_plafon_operasional = ?, reimburse_plafon_makan = ?,
                             uniform_size = ?, emergency_name = ?, emergency_relation = ?, emergency_phone = ?, id_kartu = ?, id_qrcode = ?
                             WHERE id = ?";
                         $params = [
-                            $employee_id, $first_name, $last_name, $email, $role, $job_title, $base_salary, $annual_leave_quota, $department_id, $password_hash,
+                            $employee_id, $first_name, $last_name, $email, $role, $role_id_uuid, $job_title, $base_salary, $annual_leave_quota, $department_id, $password_hash,
                             $no_telepon, $alamat_domisili, $ktp_nik, $nama_sesuai_ktp, $alamat_ktp, $bank_name, $bank_account_number, $npwp_number, $bpjs_tk, $bpjs_kes,
                             $tanggal_lahir, $status_pernikahan, $jenis_kelamin, $reimburse_plafon_medis, $reimburse_plafon_transport, $reimburse_plafon_operasional, $reimburse_plafon_makan,
                             $uniform_size, $emergency_name, $emergency_relation, $emergency_phone, $id_kartu, $id_qrcode,
@@ -333,16 +349,25 @@ class EmployeeMasterController {
 
                     $stmt = $db->prepare($query);
                     $stmt->execute($params);
+                    if (!empty($password)) {
+                        purge_user_sessions($db, $id, $id === $_SESSION['user_id'] ? session_id() : null, true);
+                    }
                     $this->writeAuditLog($db, "Mengubah data pengguna: '" . trim($first_name . ' ' . $last_name) . "' ($email) (ID: $id)");
                     $message = 'Data karyawan berhasil disimpan.';
                 } else {
-                    // admin or hr_ops: check if role, department_id, or job_title changed
+                    // admin or hr_ops: check if role, department_id, or job_title changed, and protect superadmin/admin accounts
                     $stmtCheck = $db->prepare("SELECT role, department_id, job_title FROM users WHERE id = ?");
                     $stmtCheck->execute([$id]);
                     $existingUser = $stmtCheck->fetch(PDO::FETCH_ASSOC);
 
                     if (!$existingUser) {
                         throw new \Exception("Karyawan tidak ditemukan.");
+                    }
+                    if ($existingUser['role'] === 'superadmin') {
+                        throw new \Exception("Akses ditolak: Hanya Superadmin yang dapat mengubah akun Superadmin.");
+                    }
+                    if ($currentUserRole === 'hr_ops' && in_array($existingUser['role'], ['admin', 'executive'], true)) {
+                        throw new \Exception("Akses ditolak: HR Operations tidak dapat mengubah akun Admin atau Eksekutif.");
                     }
 
                     $roleChanged = $role !== $existingUser['role'];
@@ -434,6 +459,9 @@ class EmployeeMasterController {
 
                         $stmt = $db->prepare($query);
                         $stmt->execute($params);
+                        if (!empty($password)) {
+                            purge_user_sessions($db, $id, $id === $_SESSION['user_id'] ? session_id() : null, true);
+                        }
                         $this->writeAuditLog($db, "Mengajukan mutasi jabatan/role untuk pengguna: '" . trim($first_name . ' ' . $last_name) . "' ($email) (ID: $id) dan memperbarui profil dasar");
                         $message = 'Profil dasar berhasil disimpan. Pengajuan mutasi jabatan/role dikirim ke Eksekutif untuk persetujuan.';
                     } else {
@@ -471,6 +499,9 @@ class EmployeeMasterController {
 
                         $stmt = $db->prepare($query);
                         $stmt->execute($params);
+                        if (!empty($password)) {
+                            purge_user_sessions($db, $id, $id === $_SESSION['user_id'] ? session_id() : null, true);
+                        }
                         $this->writeAuditLog($db, "Mengubah data profil dasar pengguna: '" . trim($first_name . ' ' . $last_name) . "' ($email) (ID: $id)");
                         $message = 'Data karyawan berhasil disimpan.';
                     }
@@ -516,10 +547,14 @@ class EmployeeMasterController {
         try {
             $db = Database::getInstance()->getConnection();
             
-            // Fetch name & email for log
-            $stmtUser = $db->prepare("SELECT first_name, last_name, email FROM users WHERE id = ?");
+            // Fetch name, role & email for log + superadmin guard
+            $stmtUser = $db->prepare("SELECT first_name, last_name, email, role FROM users WHERE id = ?");
             $stmtUser->execute([$id]);
             $uinfo = $stmtUser->fetch(PDO::FETCH_ASSOC);
+            if ($uinfo && $uinfo['role'] === 'superadmin' && $_SESSION['role'] !== 'superadmin') {
+                echo json_encode(['success' => false, 'message' => 'Hanya Superadmin yang dapat memulihkan akun Superadmin.']);
+                return;
+            }
             $targetName = $uinfo ? trim($uinfo['first_name'] . ' ' . $uinfo['last_name']) : 'Tidak Dikenal';
             $targetEmail = $uinfo ? $uinfo['email'] : '';
 
@@ -559,6 +594,17 @@ class EmployeeMasterController {
             return;
         }
 
+        if ($_SESSION['role'] !== 'superadmin') {
+            $dbCheck = Database::getInstance()->getConnection();
+            $stmtChk = $dbCheck->prepare("SELECT role FROM users WHERE id = ?");
+            $stmtChk->execute([$id]);
+            $targetRow = $stmtChk->fetch(PDO::FETCH_ASSOC);
+            if ($targetRow && $targetRow['role'] === 'superadmin') {
+                echo json_encode(['success' => false, 'message' => 'Tidak dapat menghapus permanen akun superadmin.']);
+                return;
+            }
+        }
+
         // Protect superadmin from deletion by non-superadmin
         if ($_SESSION['role'] !== 'superadmin') {
             $db = Database::getInstance()->getConnection();
@@ -574,10 +620,14 @@ class EmployeeMasterController {
         try {
             $db = Database::getInstance()->getConnection();
             
-            // Fetch name & email for log
-            $stmtUser = $db->prepare("SELECT first_name, last_name, email FROM users WHERE id = ?");
+            // Fetch name, role & email for log + superadmin guard
+            $stmtUser = $db->prepare("SELECT first_name, last_name, email, role FROM users WHERE id = ?");
             $stmtUser->execute([$id]);
             $uinfo = $stmtUser->fetch(PDO::FETCH_ASSOC);
+            if ($uinfo && $uinfo['role'] === 'superadmin' && $_SESSION['role'] !== 'superadmin') {
+                echo json_encode(['success' => false, 'message' => 'Hanya Superadmin yang dapat memulihkan akun Superadmin.']);
+                return;
+            }
             $targetName = $uinfo ? trim($uinfo['first_name'] . ' ' . $uinfo['last_name']) : 'Tidak Dikenal';
             $targetEmail = $uinfo ? $uinfo['email'] : '';
 
@@ -616,10 +666,14 @@ class EmployeeMasterController {
         try {
             $db = Database::getInstance()->getConnection();
             
-            // Fetch name & email for log
-            $stmtUser = $db->prepare("SELECT first_name, last_name, email FROM users WHERE id = ?");
+            // Fetch name, role & email for log + superadmin guard
+            $stmtUser = $db->prepare("SELECT first_name, last_name, email, role FROM users WHERE id = ?");
             $stmtUser->execute([$id]);
             $uinfo = $stmtUser->fetch(PDO::FETCH_ASSOC);
+            if ($uinfo && $uinfo['role'] === 'superadmin' && $_SESSION['role'] !== 'superadmin') {
+                echo json_encode(['success' => false, 'message' => 'Hanya Superadmin yang dapat memulihkan akun Superadmin.']);
+                return;
+            }
             $targetName = $uinfo ? trim($uinfo['first_name'] . ' ' . $uinfo['last_name']) : 'Tidak Dikenal';
             $targetEmail = $uinfo ? $uinfo['email'] : '';
 
@@ -685,6 +739,10 @@ class EmployeeMasterController {
             $db->beginTransaction();
             $stmtUpdate = $db->prepare("UPDATE users SET is_suspended = ? WHERE id = ?");
             $stmtUpdate->execute([$newStatus, $id]);
+
+            if ($newStatus === 1) {
+                purge_user_sessions($db, $id, null, false);
+            }
 
             $fullName = trim($user['first_name'] . ' ' . $user['last_name']);
             $actionText = $newStatus ? 'ditangguhkan (suspend)' : 'diaktifkan kembali';
@@ -1002,9 +1060,11 @@ class EmployeeMasterController {
 
         try {
             $db = Database::getInstance()->getConnection();
+            $isSuperAdmin = ($_SESSION['role'] === 'superadmin');
+            $whereClause = $isSuperAdmin ? "is_deleted = 1" : "is_deleted = 1 AND role != 'superadmin'";
             
             // Get list of all soft-deleted users for logging
-            $stmt = $db->query("SELECT id, first_name, last_name, email FROM users WHERE is_deleted = 1");
+            $stmt = $db->query("SELECT id, first_name, last_name, email FROM users WHERE {$whereClause}");
             $suspendedUsers = $stmt->fetchAll(PDO::FETCH_ASSOC);
             
             if (empty($suspendedUsers)) {
@@ -1015,7 +1075,7 @@ class EmployeeMasterController {
             $db->beginTransaction();
             
             // Delete them
-            $stmtDel = $db->prepare("DELETE FROM users WHERE is_deleted = 1");
+            $stmtDel = $db->prepare("DELETE FROM users WHERE {$whereClause}");
             $stmtDel->execute();
             
             // Log all of them

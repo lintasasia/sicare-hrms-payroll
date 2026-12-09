@@ -109,12 +109,28 @@ class ImportExportController {
                     continue;
                 }
 
-                // Check existing user by employee_id or email
-                $stmtCheck = $db->prepare("SELECT id FROM users WHERE (employee_id = :emp_id AND :emp_id != '') OR email = :email LIMIT 1");
-                $stmtCheck->execute(['emp_id' => $empId, 'email' => $email]);
-                $existingId = $stmtCheck->fetchColumn();
+                $roleSess = $_SESSION['role'] ?? '';
+                $origRoleSess = $_SESSION['original_role'] ?? '';
+                $effectiveRole = ($origRoleSess === 'superadmin') ? 'superadmin' : $roleSess;
 
-                if ($existingId) {
+                // Resolve employee role UUID once
+                static $employeeRoleUuid = null;
+                if ($employeeRoleUuid === null) {
+                    $stmtEmpRole = $db->prepare("SELECT id FROM roles WHERE name = 'employee' LIMIT 1");
+                    $stmtEmpRole->execute();
+                    $employeeRoleUuid = $stmtEmpRole->fetchColumn() ?: null;
+                }
+
+                // Check existing user by employee_id or email
+                $stmtCheck = $db->prepare("SELECT id, role FROM users WHERE (employee_id = :emp1 AND :emp2 != '') OR email = :email LIMIT 1");
+                $stmtCheck->execute(['emp1' => $empId, 'emp2' => $empId, 'email' => $email]);
+                $existingUser = $stmtCheck->fetch(PDO::FETCH_ASSOC);
+
+                if ($existingUser) {
+                    if ($effectiveRole !== 'superadmin' && (in_array($existingUser['role'], ['superadmin', 'executive', 'admin'], true) || $existingUser['id'] === $_SESSION['user_id'])) {
+                        $errors[] = "Baris $lineNum: Tidak diizinkan mengubah data akun '$email' (role dilindungi).";
+                        continue;
+                    }
                     // UPDATE existing user (UPSERT)
                     $stmtUp = $db->prepare("
                         UPDATE users SET
@@ -134,7 +150,7 @@ class ImportExportController {
                         'dept_id' => $deptId,
                         'job_title' => $jobTitle,
                         'salary' => $salary,
-                        'id' => $existingId
+                        'id' => $existingUser['id']
                     ]);
                     $updatedCount++;
                 } else {
@@ -146,20 +162,21 @@ class ImportExportController {
                         mt_rand(0, 0x3fff) | 0x8000,
                         mt_rand(0, 0xffff), mt_rand(0, 0xffff), mt_rand(0, 0xffff)
                     );
-                    $dummyPass = password_hash('siCare@2026', PASSWORD_BCRYPT);
+                    $randomInitialPass = password_hash(bin2hex(random_bytes(16)), PASSWORD_BCRYPT);
 
                     $stmtIn = $db->prepare("
-                        INSERT INTO users (id, employee_id, email, password, first_name, last_name, ktp_nik, role, role_id, department_id, job_title, base_salary, onboarding_status, created_at)
-                        VALUES (:id, NULLIF(:emp_id, ''), :email, :pass, :fname, :lname, NULLIF(:nik, ''), 'employee', '3', NULLIF(:dept_id, ''), NULLIF(:job_title, ''), :salary, 'completed', NOW())
+                        INSERT INTO users (id, employee_id, email, password_hash, first_name, last_name, ktp_nik, role, role_id, department_id, job_title, base_salary, onboarding_status, created_at)
+                        VALUES (:id, NULLIF(:emp_id, ''), :email, :pass, :fname, :lname, NULLIF(:nik, ''), 'employee', :role_id, NULLIF(:dept_id, ''), NULLIF(:job_title, ''), :salary, 'completed', NOW())
                     ");
                     $stmtIn->execute([
                         'id' => $newId,
                         'emp_id' => $empId,
                         'email' => $email,
-                        'pass' => $dummyPass,
+                        'pass' => $randomInitialPass,
                         'fname' => $firstName,
                         'lname' => $lastName,
                         'nik' => $ktpNik,
+                        'role_id' => $employeeRoleUuid,
                         'dept_id' => $deptId,
                         'job_title' => $jobTitle,
                         'salary' => $salary
@@ -194,7 +211,10 @@ class ImportExportController {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
-        if (!isset($_SESSION['user_id'])) {
+        $role = $_SESSION['role'] ?? '';
+        $origRole = $_SESSION['original_role'] ?? '';
+        $effectiveRole = ($origRole === 'superadmin') ? 'superadmin' : $role;
+        if (!isset($_SESSION['user_id']) || !in_array($effectiveRole, ['admin', 'hr_ops', 'superadmin'], true)) {
             header('HTTP/1.1 403 Forbidden');
             echo "Access denied.";
             exit;
@@ -220,17 +240,17 @@ class ImportExportController {
 
             foreach ($rows as $r) {
                 fputcsv($output, [
-                    $r['employee_id'] ?? '',
-                    $r['first_name'] ?? '',
-                    $r['last_name'] ?? '',
-                    $r['email'] ?? '',
-                    $r['ktp_nik'] ?? '',
-                    $r['no_telepon'] ?? '',
-                    $r['department_name'] ?? '',
-                    $r['job_title'] ?? '',
+                    sanitize_csv_cell($r['employee_id'] ?? ''),
+                    sanitize_csv_cell($r['first_name'] ?? ''),
+                    sanitize_csv_cell($r['last_name'] ?? ''),
+                    sanitize_csv_cell($r['email'] ?? ''),
+                    sanitize_csv_cell($r['ktp_nik'] ?? ''),
+                    sanitize_csv_cell($r['no_telepon'] ?? ''),
+                    sanitize_csv_cell($r['department_name'] ?? ''),
+                    sanitize_csv_cell($r['job_title'] ?? ''),
                     $r['base_salary'] ?? 0,
-                    $r['role'] ?? '',
-                    $r['created_at'] ?? ''
+                    sanitize_csv_cell($r['role'] ?? ''),
+                    sanitize_csv_cell($r['created_at'] ?? '')
                 ]);
             }
             fclose($output);

@@ -16,10 +16,13 @@ $dotenv->load();
 date_default_timezone_set($_ENV['APP_TIMEZONE'] ?? 'Asia/Jakarta');
 
 // Configure PHP Session Parameters centrally
+$isHttpsRequest = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
 ini_set('session.use_strict_mode', 1);
 ini_set('session.use_cookies', 1);
 ini_set('session.use_only_cookies', 1);
 ini_set('session.cookie_httponly', 1);
+ini_set('session.cookie_secure', $isHttpsRequest ? 1 : 0);
 ini_set('session.cookie_samesite', 'Lax');
 
 // Set session lifetime dynamically from environment (default: 24 hours / 86400 seconds)
@@ -45,26 +48,23 @@ if (session_status() === PHP_SESSION_NONE) {
 // Auto-login via remember_me_token cookie
 \App\Controllers\AuthController::processRememberMe();
 
-// Synchronize session role with database if user is logged in
+// Synchronize session role, department, and account status with database if user is logged in
 if (isset($_SESSION['user_id']) && empty($_SESSION['original_role'])) {
     try {
         $syncDb = \App\Config\Database::getInstance()->getConnection();
-        $syncStmt = $syncDb->prepare("SELECT role, role_id, department_id, is_suspended, is_deleted FROM users WHERE id = :uid LIMIT 1");
+        $syncStmt = $syncDb->prepare("SELECT role, role_id, department_id, job_title, is_suspended, is_deleted FROM users WHERE id = :uid LIMIT 1");
         $syncStmt->execute(['uid' => $_SESSION['user_id']]);
         $syncUser = $syncStmt->fetch(\PDO::FETCH_ASSOC);
-        if ($syncUser) {
-            if ((int)($syncUser['is_deleted'] ?? 0) === 1 || (int)($syncUser['is_suspended'] ?? 0) === 1) {
-                session_unset();
-                session_destroy();
-                header("Location: /signin?error=" . urlencode("Akun Anda telah dinonaktifkan atau ditangguhkan."));
-                exit;
-            }
-            if (($syncUser['role'] ?? '') !== ($_SESSION['role'] ?? '')) {
-                $_SESSION['role'] = $syncUser['role'];
-                $_SESSION['role_id'] = $syncUser['role_id'];
-                $_SESSION['department_id'] = $syncUser['department_id'];
-            }
+        if (!$syncUser || (int)($syncUser['is_deleted'] ?? 0) === 1 || (int)($syncUser['is_suspended'] ?? 0) === 1) {
+            session_unset();
+            session_destroy();
+            header("Location: /signin?error=" . urlencode("Akun Anda telah dinonaktifkan atau ditangguhkan."));
+            exit;
         }
+        $_SESSION['role'] = $syncUser['role'];
+        $_SESSION['role_id'] = $syncUser['role_id'];
+        $_SESSION['department_id'] = $syncUser['department_id'];
+        $_SESSION['job_title'] = $syncUser['job_title'] ?? null;
     } catch (\Exception $e) {}
 }
 
@@ -77,21 +77,22 @@ $method = $_SERVER['REQUEST_METHOD'];
 
 // Central JWT Token verification for all CRUD write operations (POST) when logged in
 if ($method === 'POST') {
-    $excludedRoutes = ['auth/login', 'auth/register', 'auth/record-login-location', 'api/v1/webhook/payroll-payment', 'api/v1/finance/push-slip'];
+    $excludedRoutes = ['auth/login', 'auth/register', 'auth/record-login-location', 'api/v1/attendance', 'api/v1/webhook/payroll-payment', 'api/v1/finance/push-slip'];
     if (session_status() === PHP_SESSION_NONE) {
         session_start();
     }
-    if (isset($_SESSION['user_id']) && !in_array($path, $excludedRoutes)) {
+    if (isset($_SESSION['user_id']) && !in_array($path, $excludedRoutes, true)) {
         $token = '';
         if (function_exists('getallheaders')) {
             $headers = getallheaders();
             $token = $headers['X-JWT-Token'] ?? $headers['x-jwt-token'] ?? '';
         }
         if (empty($token)) {
-            $token = $_SERVER['HTTP_X_JWT_TOKEN'] ?? $_POST['jwt_token'] ?? $_COOKIE['jwt_token'] ?? '';
+            $token = $_SERVER['HTTP_X_JWT_TOKEN'] ?? $_POST['jwt_token'] ?? '';
         }
         
-        if (empty($token) || !\App\Config\JwtHelper::validateToken($token)) {
+        $jwtPayload = !empty($token) ? \App\Config\JwtHelper::validateToken($token) : false;
+        if (!$jwtPayload || ($jwtPayload['user_id'] ?? null) !== $_SESSION['user_id']) {
             header('HTTP/1.1 401 Unauthorized');
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode([
@@ -148,7 +149,8 @@ if ($method === 'GET' && str_starts_with($path, 'storage/secured_storage/onboard
     }
 
     // Secure Referer & Sec-Fetch-Site checks to prevent direct access / copy-paste URL
-    $allowedOrigin = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $safeHost = preg_replace('/[^a-zA-Z0-9.\[\]:-]/', '', $_SERVER['HTTP_HOST'] ?? 'localhost');
+    $allowedOrigin = ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on') ? 'https' : 'http') . '://' . $safeHost;
     $secFetchSite = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? '';
     $referer = $_SERVER['HTTP_REFERER'] ?? '';
     $secFetchDest = $_SERVER['HTTP_SEC_FETCH_DEST'] ?? '';
@@ -235,6 +237,28 @@ if ($method === 'GET' && str_starts_with($path, 'storage/secured_storage/onboard
     header('X-Frame-Options: SAMEORIGIN');
 
     $fileName = basename($path);
+    $sessRole = $_SESSION['role'] ?? '';
+    $origRole = $_SESSION['original_role'] ?? '';
+    $isOnboardingReviewer = ($sessRole === 'superadmin' || $origRole === 'superadmin' || in_array($sessRole, ['hr_ops', 'admin'], true));
+    if (!$isOnboardingReviewer) {
+        $authDb = \App\Config\Database::getInstance()->getConnection();
+        $stmtOwner = $authDb->prepare("SELECT 1 FROM users WHERE id = :uid AND (ktp_file = :f1 OR kk_file = :f2 OR npwp_file = :f3 OR bank_book_file = :f4) LIMIT 1");
+        $stmtOwner->execute([
+            'uid' => $_SESSION['user_id'],
+            'f1'  => $fileName,
+            'f2'  => $fileName,
+            'f3'  => $fileName,
+            'f4'  => $fileName,
+        ]);
+        if (!$stmtOwner->fetchColumn()) {
+            header('HTTP/1.1 403 Forbidden');
+            $content = renderView('pages/errors/403');
+            $page = 'error_403';
+            require __DIR__ . '/../resources/views/layouts/guest.php';
+            exit;
+        }
+    }
+
     $filePath = __DIR__ . '/../storage/secured_storage/onboarding/' . $fileName;
     if (file_exists($filePath)) {
         $finfo = finfo_open(FILEINFO_MIME_TYPE);
@@ -265,7 +289,12 @@ if ($method === 'POST' && $path === 'auth/login') {
 } elseif ($method === 'POST' && $path === 'auth/register') {
     app(\App\Controllers\AuthController::class)->register();
     exit;
-} elseif ($method === 'GET' && $path === 'auth/logout') {
+} elseif (($method === 'GET' || $method === 'POST') && $path === 'auth/logout') {
+    if ($method === 'POST' && !verify_csrf_token()) {
+        header('HTTP/1.1 403 Forbidden');
+        echo 'Token CSRF tidak valid.';
+        exit;
+    }
     app(\App\Controllers\AuthController::class)->logout();
     exit;
 } elseif ($method === 'POST' && $path === 'auth/impersonate') {
@@ -385,25 +414,25 @@ if ($method === 'POST' && $path === 'auth/login') {
 } elseif ($method === 'GET' && $path === 'sse/notifications') {
     app(\App\Controllers\NotificationController::class)->stream();
     exit;
-} elseif ($method === 'GET' && ($path === 'admin/settings/fetch-google-holidays' || $path === 'hrops/settings/fetch-google-holidays' || $path === 'superadmin/system-settings/settings/fetch-google-holidays')) {
+} elseif ($method === 'GET' && ($path === 'admin/settings/fetch-google-holidays' || $path === 'hrops/settings/fetch-google-holidays' || $path === 'superadmin/system-settings/settings/fetch-google-holidays' || $path === 'superadmin/settings/fetch-google-holidays')) {
     app(\App\Controllers\SettingsController::class)->fetchGoogleHolidays();
     exit;
-} elseif ($method === 'POST' && ($path === 'admin/settings/import-google-holidays' || $path === 'hrops/settings/import-google-holidays' || $path === 'superadmin/system-settings/settings/import-google-holidays')) {
+} elseif ($method === 'POST' && ($path === 'admin/settings/import-google-holidays' || $path === 'hrops/settings/import-google-holidays' || $path === 'superadmin/system-settings/settings/import-google-holidays' || $path === 'superadmin/settings/import-google-holidays')) {
     app(\App\Controllers\SettingsController::class)->importGoogleHolidays();
     exit;
-} elseif ($method === 'POST' && ($path === 'admin/settings/save' || $path === 'hrops/settings/save' || $path === 'superadmin/system-settings/settings/save')) {
+} elseif ($method === 'POST' && ($path === 'admin/settings/save' || $path === 'hrops/settings/save' || $path === 'superadmin/system-settings/settings/save' || $path === 'superadmin/settings/save')) {
     app(\App\Controllers\SettingsController::class)->save();
     exit;
 } elseif ($method === 'POST' && ($path === 'admin/settings/test-finance-api' || $path === 'hrops/settings/test-finance-api' || $path === 'superadmin/system-settings/settings/test-finance-api' || $path === 'superadmin/settings/test-finance-api')) {
     app(\App\Controllers\SettingsController::class)->testFinanceApi();
     exit;
-} elseif ($method === 'POST' && ($path === 'admin/holidays/add' || $path === 'hrops/holidays/add' || $path === 'superadmin/system-settings/holidays/add')) {
+} elseif ($method === 'POST' && ($path === 'admin/holidays/add' || $path === 'hrops/holidays/add' || $path === 'superadmin/system-settings/holidays/add' || $path === 'superadmin/holidays/add')) {
     app(\App\Controllers\SettingsController::class)->addHoliday();
     exit;
-} elseif ($method === 'POST' && ($path === 'admin/holidays/delete' || $path === 'hrops/holidays/delete' || $path === 'superadmin/system-settings/holidays/delete')) {
+} elseif ($method === 'POST' && ($path === 'admin/holidays/delete' || $path === 'hrops/holidays/delete' || $path === 'superadmin/system-settings/holidays/delete' || $path === 'superadmin/holidays/delete')) {
     app(\App\Controllers\SettingsController::class)->deleteHoliday();
     exit;
-} elseif ($method === 'POST' && ($path === 'admin/holidays/update' || $path === 'hrops/holidays/update' || $path === 'superadmin/system-settings/holidays/update')) {
+} elseif ($method === 'POST' && ($path === 'admin/holidays/update' || $path === 'hrops/holidays/update' || $path === 'superadmin/system-settings/holidays/update' || $path === 'superadmin/holidays/update')) {
     app(\App\Controllers\SettingsController::class)->updateHoliday();
     exit;
 } elseif ($method === 'GET' && ($path === 'hrops/employees/list' || $path === 'superadmin/employees/list' || $path === 'admin/employees/list')) {

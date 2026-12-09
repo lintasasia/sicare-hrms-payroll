@@ -198,8 +198,8 @@ foreach ($applications as $app) {
                                         </a>
                                     <?php endif; ?>
                                     
-                                    <?php if (!empty($app['portfolio_url'])): ?>
-                                        <a href="<?= htmlspecialchars($app['portfolio_url']) ?>" target="_blank" class="inline-flex items-center gap-1 text-[9px] bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-2 py-1 rounded border border-blue-100 transition-colors">
+                                    <?php if (!empty($app['portfolio_url']) && is_safe_url((string)$app['portfolio_url'], false)): ?>
+                                        <a href="<?= htmlspecialchars($app['portfolio_url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[9px] bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-2 py-1 rounded border border-blue-100 transition-colors">
                                             <span class="material-symbols-outlined text-[11px] font-bold">link</span> Portfolio
                                         </a>
                                     <?php endif; ?>

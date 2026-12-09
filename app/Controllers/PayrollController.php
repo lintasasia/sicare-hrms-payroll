@@ -374,19 +374,23 @@ class PayrollController {
     public function generate() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $monthYear = $_POST['month_year'] ?? '';
-        if (empty($monthYear)) {
-            echo json_encode(['success' => false, 'message' => 'Bulan dan tahun wajib dipilih.']);
+        if (empty($monthYear) || !preg_match('/^(0[1-9]|1[0-2])-\d{4}$/', $monthYear)) {
+            echo json_encode(['success' => false, 'message' => 'Format bulan dan tahun harus MM-YYYY.']);
             return;
         }
 
         try {
-            // Get all active employees (excluding superadmin, admin, recruiter, executive, candidate)
+            // Get all active employees (excluding deleted, suspended, superadmin, admin, recruiter, executive, candidate)
             $stmtUsers = $this->db->query("
                 SELECT id, base_salary 
                 FROM users 
-                WHERE role = 'employee'
+                WHERE role = 'employee' AND is_deleted = 0 AND is_suspended = 0
             ");
             $employees = $stmtUsers->fetchAll(PDO::FETCH_ASSOC);
 
@@ -541,17 +545,25 @@ class PayrollController {
     public function updateBonus() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
-        $bonus = $_POST['bonus'] ?? '0';
+        $bonusRaw = trim((string)($_POST['bonus'] ?? '0'));
 
         if (empty($payrollId)) {
             echo json_encode(['success' => false, 'message' => 'ID payroll tidak boleh kosong.']);
             return;
         }
 
-        // sanitize bonus input
-        $bonus = (float)str_replace([',', '.'], '', $bonus);
+        // Normalize decimal/thousand separators safely
+        if (preg_match('/^\d+(\.\d+)?$/', $bonusRaw)) {
+            $bonus = (float)$bonusRaw;
+        } else {
+            $bonus = (float)str_replace(',', '.', str_replace('.', '', $bonusRaw));
+        }
         if ($bonus < 0) {
             echo json_encode(['success' => false, 'message' => 'Bonus harus bernilai positif atau nol.']);
             return;
@@ -624,6 +636,10 @@ class PayrollController {
     public function updateStatus() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $ids = $_POST['ids'] ?? [];
         $status = $_POST['status'] ?? ''; // Approved or Paid
@@ -682,6 +698,10 @@ class PayrollController {
     public function delete() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
 
@@ -727,17 +747,24 @@ class PayrollController {
     public function updateOvertime() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
-        $overtime = $_POST['overtime'] ?? '0';
+        $overtimeRaw = trim((string)($_POST['overtime'] ?? '0'));
 
         if (empty($payrollId)) {
             echo json_encode(['success' => false, 'message' => 'ID payroll tidak boleh kosong.']);
             return;
         }
 
-        // sanitize overtime input
-        $overtime = (float)str_replace([',', '.'], '', $overtime);
+        if (preg_match('/^\d+(\.\d+)?$/', $overtimeRaw)) {
+            $overtime = (float)$overtimeRaw;
+        } else {
+            $overtime = (float)str_replace(',', '.', str_replace('.', '', $overtimeRaw));
+        }
         if ($overtime < 0) {
             echo json_encode(['success' => false, 'message' => 'Lemburan harus bernilai positif atau nol.']);
             return;
@@ -810,17 +837,24 @@ class PayrollController {
     public function updateOtherDeduction() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
-        $otherDeduction = $_POST['other_deduction'] ?? '0';
+        $otherDeductionRaw = trim((string)($_POST['other_deduction'] ?? '0'));
 
         if (empty($payrollId)) {
             echo json_encode(['success' => false, 'message' => 'ID payroll tidak boleh kosong.']);
             return;
         }
 
-        // sanitize other deduction input
-        $otherDeduction = (float)str_replace([',', '.'], '', $otherDeduction);
+        if (preg_match('/^\d+(\.\d+)?$/', $otherDeductionRaw)) {
+            $otherDeduction = (float)$otherDeductionRaw;
+        } else {
+            $otherDeduction = (float)str_replace(',', '.', str_replace('.', '', $otherDeductionRaw));
+        }
         if ($otherDeduction < 0) {
             echo json_encode(['success' => false, 'message' => 'Potongan lainnya harus bernilai positif atau nol.']);
             return;
@@ -893,6 +927,10 @@ class PayrollController {
     public function syncFinance() {
         header('Content-Type: application/json');
         $this->checkAccess();
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         try {
             $financeApi = new \App\Services\FinanceApiService();
@@ -909,7 +947,7 @@ class PayrollController {
             $usersStmt = $this->db->query("
                 SELECT id, employee_id, first_name, last_name, role 
                 FROM users 
-                WHERE employee_id IS NOT NULL AND employee_id != ''
+                WHERE employee_id IS NOT NULL AND employee_id != '' AND is_deleted = 0 AND is_suspended = 0
             ");
             $users = $usersStmt->fetchAll(\PDO::FETCH_ASSOC);
 
@@ -1089,11 +1127,12 @@ class PayrollController {
             $stmt = $this->db->prepare("
                 SELECT id, first_name, last_name, employee_id 
                 FROM users 
-                WHERE LOWER(TRIM(CONCAT(first_name, ' ', COALESCE(last_name, '')))) = LOWER(TRIM(:nama))
-                   OR LOWER(TRIM(first_name)) = LOWER(TRIM(:nama))
+                WHERE is_deleted = 0 AND is_suspended = 0
+                  AND (LOWER(TRIM(CONCAT(first_name, ' ', COALESCE(last_name, '')))) = LOWER(TRIM(:nama1))
+                   OR LOWER(TRIM(first_name)) = LOWER(TRIM(:nama2)))
                 LIMIT 1
             ");
-            $stmt->execute(['nama' => $karyawanNama]);
+            $stmt->execute(['nama1' => $karyawanNama, 'nama2' => $karyawanNama]);
             $user = $stmt->fetch(\PDO::FETCH_ASSOC);
         }
 
@@ -1213,7 +1252,9 @@ class PayrollController {
                 'payment_date' => $paymentDate,
             ]);
             $action = 'created';
-            $payrollRecordId = $this->db->query("SELECT id FROM employee_payroll WHERE user_id = '{$user['id']}' AND month_year = '{$monthYear}'")->fetchColumn();
+            $stmtRec = $this->db->prepare("SELECT id FROM employee_payroll WHERE user_id = :uid AND month_year = :my LIMIT 1");
+            $stmtRec->execute(['uid' => $user['id'], 'my' => $monthYear]);
+            $payrollRecordId = $stmtRec->fetchColumn();
         }
 
         echo json_encode([

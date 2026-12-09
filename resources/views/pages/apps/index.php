@@ -95,28 +95,31 @@ if (!function_exists('hexToRgb')) {
                                 <td class="py-4 px-6 text-center text-on-surface-variant font-mono"><?= $a['sort_order'] ?></td>
                                 <td class="py-4 px-6">
                                     <?php
-                                        $hex = $a['icon_color'] ?: '#3b82f6';
+                                        $hex = preg_match('/^#[0-9a-fA-F]{3,6}$/', (string)($a['icon_color'] ?? '')) ? $a['icon_color'] : '#3b82f6';
                                         $rgb = hexToRgb($hex);
                                         $bgStyle = "background-color: rgba({$rgb[0]}, {$rgb[1]}, {$rgb[2]}, 0.1);";
                                         $borderStyle = "border-color: rgba({$rgb[0]}, {$rgb[1]}, {$rgb[2]}, 0.25);";
                                         $textStyle = "color: {$hex};";
+                                        $safeLogoUrl = is_safe_url((string)($a['logo_url'] ?? ''), true) ? $a['logo_url'] : '';
+                                        $safePortalUrl = is_safe_url((string)($a['portal_url'] ?? ''), true) ? $a['portal_url'] : '';
+                                        $safeLoginUrl = is_safe_url((string)($a['login_url'] ?? ''), true) ? $a['login_url'] : '';
                                     ?>
                                     <div class="w-10 h-10 rounded-xl flex items-center justify-center border shadow-sm flex-shrink-0" style="<?= $bgStyle ?> <?= $borderStyle ?> <?= $textStyle ?>">
-                                        <?php if (!empty($a['logo_url'])): ?>
-                                            <img src="<?= htmlspecialchars($a['logo_url']) ?>" class="w-7 h-7 object-contain" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
-                                            <span class="material-symbols-outlined text-lg" style="display:none;"><?= htmlspecialchars($a['icon_material'] ?: 'apps') ?></span>
+                                        <?php if (!empty($safeLogoUrl)): ?>
+                                            <img src="<?= htmlspecialchars($safeLogoUrl, ENT_QUOTES, 'UTF-8') ?>" class="w-7 h-7 object-contain" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+                                            <span class="material-symbols-outlined text-lg" style="display:none;"><?= htmlspecialchars($a['icon_material'] ?: 'apps', ENT_QUOTES, 'UTF-8') ?></span>
                                         <?php else: ?>
-                                            <span class="material-symbols-outlined text-lg"><?= htmlspecialchars($a['icon_material'] ?: 'apps') ?></span>
+                                            <span class="material-symbols-outlined text-lg"><?= htmlspecialchars($a['icon_material'] ?: 'apps', ENT_QUOTES, 'UTF-8') ?></span>
                                         <?php endif; ?>
                                     </div>
                                 </td>
                                 <td class="py-4 px-6 font-bold text-sm text-[#0c145e]"><?= htmlspecialchars($a['name']) ?></td>
                                 <td class="py-4 px-6 text-on-surface-variant font-medium max-w-[200px] truncate" title="<?= htmlspecialchars($a['description']) ?>"><?= htmlspecialchars($a['description'] ?: '-') ?></td>
                                 <td class="py-4 px-6 truncate max-w-[150px]">
-                                    <?= $a['portal_url'] ? '<a href="'.htmlspecialchars($a['portal_url']).'" target="_blank" class="text-primary hover:underline flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">open_in_new</span> Buka Portal</a>' : '<span class="text-neutral-400 font-medium">-</span>' ?>
+                                    <?= $safePortalUrl ? '<a href="'.htmlspecialchars($safePortalUrl, ENT_QUOTES, 'UTF-8').'" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">open_in_new</span> Buka Portal</a>' : '<span class="text-neutral-400 font-medium">-</span>' ?>
                                 </td>
                                 <td class="py-4 px-6 truncate max-w-[150px]">
-                                    <?= $a['login_url'] ? '<a href="'.htmlspecialchars($a['login_url']).'" class="text-primary hover:underline flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">login</span> Login</a>' : '<span class="text-neutral-400 font-medium">-</span>' ?>
+                                    <?= $safeLoginUrl ? '<a href="'.htmlspecialchars($safeLoginUrl, ENT_QUOTES, 'UTF-8').'" class="text-primary hover:underline flex items-center gap-1"><span class="material-symbols-outlined text-[13px]">login</span> Login</a>' : '<span class="text-neutral-400 font-medium">-</span>' ?>
                                 </td>
                                 <td class="py-4 px-6 text-center">
                                     <?php if (($a['visibility_type'] ?? 'global') === 'global'): ?>
@@ -137,7 +140,7 @@ if (!function_exists('hexToRgb')) {
                                         <button onclick='editApp(<?= json_encode($a) ?>)' class="action-btn text-primary hover:text-primary/80 hover:bg-primary/5 p-1.5 rounded-full transition-colors flex items-center justify-center cursor-pointer" title="Edit">
                                             <span class="material-symbols-outlined text-sm">edit</span>
                                         </button>
-                                        <button onclick="deleteApp('<?= $a['id'] ?>', '<?= addslashes($a['name']) ?>')" class="action-btn text-red-600 hover:text-red-700 hover:bg-red-50 p-1.5 rounded-full transition-colors flex items-center justify-center cursor-pointer" title="Hapus">
+                                        <button onclick='deleteApp(<?= json_encode((string)$a['id']) ?>, <?= json_encode((string)$a['name']) ?>)' class="action-btn text-red-600 hover:text-red-700 hover:bg-red-50 p-1.5 rounded-full transition-colors flex items-center justify-center cursor-pointer" title="Hapus">
                                             <span class="material-symbols-outlined text-sm">delete</span>
                                         </button>
                                     </div>
@@ -166,19 +169,22 @@ if (!function_exists('hexToRgb')) {
             <?php foreach ($apps as $app): ?>
             <?php if (!$app['is_active']) continue; ?>
             <?php
-                $hex = $app['icon_color'] ?: '#3b82f6';
+                $hex = preg_match('/^#[0-9a-fA-F]{3,6}$/', (string)($app['icon_color'] ?? '')) ? $app['icon_color'] : '#3b82f6';
                 $rgb = hexToRgb($hex);
                 $bgStyle = "background-color: rgba({$rgb[0]}, {$rgb[1]}, {$rgb[2]}, 0.1);";
                 $borderStyle = "border-color: rgba({$rgb[0]}, {$rgb[1]}, {$rgb[2]}, 0.25);";
                 $textStyle = "color: {$hex};";
+                $safeAppLogo = is_safe_url((string)($app['logo_url'] ?? ''), true) ? $app['logo_url'] : '';
+                $safeAppLogin = is_safe_url((string)($app['login_url'] ?? ''), true) ? $app['login_url'] : '';
+                $safeAppPortal = is_safe_url((string)($app['portal_url'] ?? ''), true) ? $app['portal_url'] : '';
             ?>
             <div class="bg-white p-6 rounded-3xl border border-gray-100 hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] hover:border-gray-200/50 hover:scale-[1.03] transition-all duration-300 flex flex-col h-full">
                 <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-4 border shadow-sm flex-shrink-0 font-bold" style="<?= $bgStyle ?> <?= $borderStyle ?> <?= $textStyle ?>">
-                    <?php if (!empty($app['logo_url'])): ?>
-                        <img src="<?= htmlspecialchars($app['logo_url']) ?>" class="w-8 h-8 object-contain" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
-                        <span class="material-symbols-outlined text-[1.4rem]" style="display:none;"><?= htmlspecialchars($app['icon_material'] ?: 'apps') ?></span>
+                    <?php if (!empty($safeAppLogo)): ?>
+                        <img src="<?= htmlspecialchars($safeAppLogo, ENT_QUOTES, 'UTF-8') ?>" class="w-8 h-8 object-contain" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+                        <span class="material-symbols-outlined text-[1.4rem]" style="display:none;"><?= htmlspecialchars($app['icon_material'] ?: 'apps', ENT_QUOTES, 'UTF-8') ?></span>
                     <?php else: ?>
-                        <span class="material-symbols-outlined text-[1.4rem]"><?= htmlspecialchars($app['icon_material'] ?: 'apps') ?></span>
+                        <span class="material-symbols-outlined text-[1.4rem]"><?= htmlspecialchars($app['icon_material'] ?: 'apps', ENT_QUOTES, 'UTF-8') ?></span>
                     <?php endif; ?>
                 </div>
                 
@@ -186,13 +192,13 @@ if (!function_exists('hexToRgb')) {
                 <p class="text-[0.8rem] text-gray-500 leading-relaxed mb-6 flex-grow"><?= htmlspecialchars($app['description']) ?></p>
                 
                 <div class="pt-4 border-t border-gray-50 mt-auto flex flex-col gap-2.5">
-                    <?php if (!empty($app['login_url'])): ?>
-                    <a href="<?= htmlspecialchars($app['login_url']) ?>" target="_self" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
+                    <?php if (!empty($safeAppLogin)): ?>
+                    <a href="<?= htmlspecialchars($safeAppLogin, ENT_QUOTES, 'UTF-8') ?>" target="_self" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
                         <span class="material-symbols-outlined text-[1.1rem]">login</span> Login Aplikasi
                     </a>
                     <?php endif; ?>
-                    <?php if (!empty($app['portal_url'])): ?>
-                    <a href="<?= htmlspecialchars($app['portal_url']) ?>" target="_blank" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
+                    <?php if (!empty($safeAppPortal)): ?>
+                    <a href="<?= htmlspecialchars($safeAppPortal, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
                         <span class="material-symbols-outlined text-[1.1rem]">open_in_new</span> Buka Portal
                     </a>
                     <?php endif; ?>
@@ -520,6 +526,7 @@ window.deleteApp = function(id, name) {
             Swal.showLoading();
             const formData = new FormData();
             formData.append('id', id);
+            formData.append('csrf_token', window.csrfToken || '<?= csrf_token() ?>');
             
             const jwtToken = getCookie('jwt_token') || '<?= $_SESSION['jwt_token'] ?? '' ?>';
             
@@ -730,20 +737,23 @@ setupLogoDropzone();
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
         <?php foreach ($apps as $app): ?>
         <?php
-            $hex = $app['icon_color'] ?: '#3b82f6';
+            $hex = preg_match('/^#[0-9a-fA-F]{3,6}$/', (string)($app['icon_color'] ?? '')) ? $app['icon_color'] : '#3b82f6';
             $rgb = hexToRgb($hex);
             $bgStyle = "background-color: rgba({$rgb[0]}, {$rgb[1]}, {$rgb[2]}, 0.1);";
             $borderStyle = "border-color: rgba({$rgb[0]}, {$rgb[1]}, {$rgb[2]}, 0.25);";
             $textStyle = "color: {$hex};";
+            $safeGridLogo = is_safe_url((string)($app['logo_url'] ?? ''), true) ? $app['logo_url'] : '';
+            $safeGridLogin = is_safe_url((string)($app['login_url'] ?? ''), true) ? $app['login_url'] : '';
+            $safeGridPortal = is_safe_url((string)($app['portal_url'] ?? ''), true) ? $app['portal_url'] : '';
         ?>
         <div class="bg-white p-6 rounded-3xl border border-gray-100 hover:shadow-[0_12px_40px_rgba(0,0,0,0.08)] hover:border-gray-200/50 hover:scale-[1.03] transition-all duration-300 flex flex-col h-full">
             <!-- Icon with rounded box -->
             <div class="w-12 h-12 rounded-xl flex items-center justify-center mb-4 border shadow-sm flex-shrink-0 font-bold" style="<?= $bgStyle ?> <?= $borderStyle ?> <?= $textStyle ?>">
-                <?php if (!empty($app['logo_url'])): ?>
-                    <img src="<?= htmlspecialchars($app['logo_url']) ?>" class="w-8 h-8 object-contain" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
-                    <span class="material-symbols-outlined text-[1.4rem]" style="display:none;"><?= htmlspecialchars($app['icon_material'] ?: 'apps') ?></span>
+                <?php if (!empty($safeGridLogo)): ?>
+                    <img src="<?= htmlspecialchars($safeGridLogo, ENT_QUOTES, 'UTF-8') ?>" class="w-8 h-8 object-contain" onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+                    <span class="material-symbols-outlined text-[1.4rem]" style="display:none;"><?= htmlspecialchars($app['icon_material'] ?: 'apps', ENT_QUOTES, 'UTF-8') ?></span>
                 <?php else: ?>
-                    <span class="material-symbols-outlined text-[1.4rem]"><?= htmlspecialchars($app['icon_material'] ?: 'apps') ?></span>
+                    <span class="material-symbols-outlined text-[1.4rem]"><?= htmlspecialchars($app['icon_material'] ?: 'apps', ENT_QUOTES, 'UTF-8') ?></span>
                 <?php endif; ?>
             </div>
             
@@ -752,17 +762,17 @@ setupLogoDropzone();
             
             <!-- Links stacked vertically as requested: login at top (same tab), portal at bottom (new tab) -->
             <div class="pt-4 border-t border-gray-50 mt-auto flex flex-col gap-2.5">
-                <?php if (!empty($app['login_url'])): ?>
-                <a href="<?= htmlspecialchars($app['login_url']) ?>" target="_self" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
+                <?php if (!empty($safeGridLogin)): ?>
+                <a href="<?= htmlspecialchars($safeGridLogin, ENT_QUOTES, 'UTF-8') ?>" target="_self" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
                     <span class="material-symbols-outlined text-[1.1rem]">login</span> Login Aplikasi
                 </a>
                 <?php endif; ?>
-                <?php if (!empty($app['portal_url'])): ?>
-                <a href="<?= htmlspecialchars($app['portal_url']) ?>" target="_blank" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
+                <?php if (!empty($safeGridPortal)): ?>
+                <a href="<?= htmlspecialchars($safeGridPortal, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="text-[#0c145e] text-xs font-bold flex items-center gap-1.5 hover:text-blue-700 transition-colors">
                     <span class="material-symbols-outlined text-[1.1rem]">open_in_new</span> Buka Portal
                 </a>
                 <?php endif; ?>
-                <?php if (empty($app['login_url']) && empty($app['portal_url'])): ?>
+                <?php if (empty($safeGridLogin) && empty($safeGridPortal)): ?>
                 <span class="text-neutral-400 text-xs italic flex items-center gap-1.5">
                     <span class="material-symbols-outlined text-[1.1rem]">link_off</span> Tidak ada tautan
                 </span>
