@@ -123,11 +123,17 @@ class DepartmentController {
                 $message = 'Departemen baru berhasil ditambahkan.';
             } else {
                 // UPDATE EXISTING
-                // Check if moving this department would cause child levels to exceed 5
+                // Check for circular hierarchy and depth limits before updating
                 if ($parent_id) {
+                    if ($parent_id === $id || $this->isDescendant($db, $id, $parent_id)) {
+                        $db->rollBack();
+                        echo json_encode(['success' => false, 'message' => 'Tidak dapat memindahkan departemen ke dirinya sendiri atau sub-departemennya (circular hierarchy).']);
+                        return;
+                    }
                     // Get all descendant max level depth
                     $maxDepth = $this->getMaxDescendantDepth($db, $id, 0);
                     if ($level + $maxDepth > 10) {
+                        $db->rollBack();
                         echo json_encode(['success' => false, 'message' => 'Gagal memindahkan departemen. Tindakan ini akan menyebabkan sub-divisi di bawahnya melebihi kedalaman 10 level.']);
                         return;
                     }
@@ -172,7 +178,12 @@ class DepartmentController {
         }
     }
 
-    private function getMaxDescendantDepth(PDO $db, string $deptId, int $currentDepth): int {
+    private function getMaxDescendantDepth(PDO $db, string $deptId, int $currentDepth, array &$visited = []): int {
+        if (isset($visited[$deptId]) || $currentDepth > 20) {
+            return $currentDepth;
+        }
+        $visited[$deptId] = true;
+
         $stmt = $db->prepare("SELECT id FROM departments WHERE parent_id = ?");
         $stmt->execute([$deptId]);
         $children = $stmt->fetchAll(PDO::FETCH_COLUMN);
@@ -183,7 +194,7 @@ class DepartmentController {
         
         $max = $currentDepth;
         foreach ($children as $childId) {
-            $depth = $this->getMaxDescendantDepth($db, $childId, $currentDepth + 1);
+            $depth = $this->getMaxDescendantDepth($db, $childId, $currentDepth + 1, $visited);
             if ($depth > $max) {
                 $max = $depth;
             }
@@ -191,7 +202,12 @@ class DepartmentController {
         return $max;
     }
 
-    private function updateDescendantsLevels(PDO $db, string $parentId, int $parentLevel) {
+    private function updateDescendantsLevels(PDO $db, string $parentId, int $parentLevel, array &$visited = []) {
+        if (isset($visited[$parentId]) || $parentLevel > 20) {
+            return;
+        }
+        $visited[$parentId] = true;
+
         $stmt = $db->prepare("SELECT id FROM departments WHERE parent_id = ?");
         $stmt->execute([$parentId]);
         $children = $stmt->fetchAll(PDO::FETCH_COLUMN);
@@ -200,7 +216,7 @@ class DepartmentController {
             $childLevel = $parentLevel + 1;
             $stmtUpdate = $db->prepare("UPDATE departments SET level = ? WHERE id = ?");
             $stmtUpdate->execute([$childLevel, $childId]);
-            $this->updateDescendantsLevels($db, $childId, $childLevel);
+            $this->updateDescendantsLevels($db, $childId, $childLevel, $visited);
         }
     }
 
@@ -307,7 +323,12 @@ class DepartmentController {
         }
     }
 
-    private function isDescendant(PDO $db, string $ancestorId, string $descendantId): bool {
+    private function isDescendant(PDO $db, string $ancestorId, string $descendantId, array $visited = []): bool {
+        if (isset($visited[$descendantId]) || count($visited) > 50) {
+            return false;
+        }
+        $visited[$descendantId] = true;
+
         $stmt = $db->prepare("SELECT parent_id FROM departments WHERE id = ?");
         $stmt->execute([$descendantId]);
         $parentId = $stmt->fetchColumn();
@@ -317,7 +338,7 @@ class DepartmentController {
         if ($parentId === $ancestorId) {
             return true;
         }
-        return $this->isDescendant($db, $ancestorId, $parentId);
+        return $this->isDescendant($db, $ancestorId, $parentId, $visited);
     }
 
     public function delete() {
@@ -382,7 +403,7 @@ class DepartmentController {
                 INSERT INTO audit_logs (id, user_id, action, table_name, ip_address) 
                 VALUES (?, ?, ?, 'departments', ?)
             ");
-            $stmtLog->execute([$logId, $_SESSION['user_id'], $actionText, 'departments', $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
+            $stmtLog->execute([$logId, $_SESSION['user_id'], $actionText, $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1']);
 
             $db->commit();
             echo json_encode(['success' => true, 'message' => 'Departemen berhasil dihapus.']);

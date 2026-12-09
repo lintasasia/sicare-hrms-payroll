@@ -111,6 +111,8 @@ try {
 
     // 1. Add extra columns to users table
     $alterQueries = [
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS role_id CHAR(36) NULL AFTER role",
+        "ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_picture VARCHAR(500) NULL AFTER role_id",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS no_telepon VARCHAR(20) NULL AFTER profile_picture",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS alamat_domisili TEXT NULL AFTER no_telepon",
         "ALTER TABLE users ADD COLUMN IF NOT EXISTS ktp_nik VARCHAR(20) NULL AFTER alamat_domisili",
@@ -210,7 +212,9 @@ try {
         }
     }
 
-    // 3. Seed/Update default users
+    // 3. Seed/Update default users (only in non-production or when explicitly enabled)
+    $appEnvSeed = strtolower((string)($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'local'));
+    $allowDemoSeed = ($appEnvSeed !== 'production') || (($_ENV['SEED_DEMO_USERS'] ?? getenv('SEED_DEMO_USERS') ?: '') === 'true');
     $passwordHash = password_hash('password', PASSWORD_BCRYPT);
 
     // Helper to insert/update user
@@ -278,38 +282,42 @@ try {
     $deptTa = getDeptIdByName($db, 'Talent Acquisition') ?: getDeptIdByName($db, 'Recruitment') ?: $deptHr;
     $deptHrOps = getDeptIdByName($db, 'Employee Relations & Ops') ?: $deptHr;
 
-    // Seed Super Admin
-    upsertUser($db, 'superadmin@mail.com', 'superadmin', 'Super', 'Admin', $passwordHash, [
-        'job_title' => 'System Administrator',
-        'base_salary' => 0.00
-    ]);
+    if ($allowDemoSeed) {
+        // Seed Super Admin
+        upsertUser($db, 'superadmin@mail.com', 'superadmin', 'Super', 'Admin', $passwordHash, [
+            'job_title' => 'System Administrator',
+            'base_salary' => 0.00
+        ]);
 
-    // Seed Recruiter
-    upsertUser($db, 'recruiter@mail.com', 'recruiter', 'Senior', 'Recruiter', $passwordHash, [
-        'department_id' => $deptTa,
-        'job_title' => 'Talent Acquisition Specialist',
-        'base_salary' => 9000000.00
-    ]);
+        // Seed Recruiter
+        upsertUser($db, 'recruiter@mail.com', 'recruiter', 'Senior', 'Recruiter', $passwordHash, [
+            'department_id' => $deptTa,
+            'job_title' => 'Talent Acquisition Specialist',
+            'base_salary' => 9000000.00
+        ]);
 
-    // Seed Executive
-    upsertUser($db, 'executive@mail.com', 'executive', 'Chief', 'Executive', $passwordHash, [
-        'job_title' => 'Chief Executive Officer',
-        'base_salary' => 0.00
-    ]);
+        // Seed Executive
+        upsertUser($db, 'executive@mail.com', 'executive', 'Chief', 'Executive', $passwordHash, [
+            'job_title' => 'Chief Executive Officer',
+            'base_salary' => 0.00
+        ]);
 
-    // Seed Hiring Manager
-    $managerId = upsertUser($db, 'hiring@mail.com', 'hiring_manager', 'Hiring', 'Manager', $passwordHash, [
-        'department_id' => $deptIt,
-        'job_title' => 'VP of Information Technology',
-        'base_salary' => 20000000.00
-    ]);
+        // Seed Hiring Manager
+        $managerId = upsertUser($db, 'hiring@mail.com', 'hiring_manager', 'Hiring', 'Manager', $passwordHash, [
+            'department_id' => $deptIt,
+            'job_title' => 'VP of Information Technology',
+            'base_salary' => 20000000.00
+        ]);
 
-    // Seed HR Ops Admin
-    upsertUser($db, 'hrops@mail.com', 'hr_ops', 'HR Ops', 'Admin', $passwordHash, [
-        'department_id' => $deptHr,
-        'job_title' => 'HR Operations Manager',
-        'base_salary' => 12000000.00
-    ]);
+        // Seed HR Ops Admin
+        upsertUser($db, 'hrops@mail.com', 'hr_ops', 'HR Ops', 'Admin', $passwordHash, [
+            'department_id' => $deptHr,
+            'job_title' => 'HR Operations Manager',
+            'base_salary' => 12000000.00
+        ]);
+    } else {
+        echo "Skipping demo user seeding in production environment.\n";
+    }
 
     // Purge any existing dummy users and their transactional records if they exist in the DB
     $dummyEmails = [

@@ -1675,27 +1675,34 @@ if (!empty($resolvedPage)) {
 
         // Global Dynamic File Preview Overlay with Fullscreen Zoom Capabilities
         window.viewAttachmentGlobal = function(url, title, subtitle = '') {
-            const lowerUrl = url.toLowerCase();
+            const safeUrl = (typeof url === 'string' && /^(https?:\/\/|\/[^\/])/.test(url)) ? url : '#';
+            const safeTitle = escapeHtml(String(title || 'Pratinjau Dokumen'));
+            const safeSubtitle = escapeHtml(String(subtitle || ''));
+            const lowerUrl = safeUrl.toLowerCase();
             const isPdf = lowerUrl.includes('.pdf') || lowerUrl.endsWith('.pdf');
             
-            let fileName = url.split('/').pop().split('?')[0];
-            if (url.includes('file=')) {
-                fileName = decodeURIComponent(url.split('file=')[1].split('&')[0]);
+            let fileName = safeUrl.split('/').pop().split('?')[0];
+            if (safeUrl.includes('file=')) {
+                try {
+                    fileName = decodeURIComponent(safeUrl.split('file=')[1].split('&')[0]);
+                } catch (e) {}
             }
             if (!fileName || fileName.length > 40 || fileName.indexOf('.') === -1) {
-                fileName = title.replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() + (isPdf ? '.pdf' : '.jpg');
+                fileName = String(title || 'file').replace(/[^a-zA-Z0-9]/g, '_').toLowerCase() + (isPdf ? '.pdf' : '.jpg');
             }
+            const safeFileName = escapeHtml(fileName);
+            const safeAttrUrl = escapeHtml(safeUrl).replace(/'/g, '&#39;');
 
             let metaHtml = `
                 <div class="text-left space-y-2 mt-2">
-                    ${subtitle ? `<p class="text-xs text-on-surface-variant"><strong>Keterangan:</strong> ${subtitle}</p>` : ''}
-                    <p class="text-xs text-on-surface-variant font-mono"><strong>Nama Berkas:</strong> ${fileName}</p>
+                    ${safeSubtitle ? `<p class="text-xs text-on-surface-variant"><strong>Keterangan:</strong> ${safeSubtitle}</p>` : ''}
+                    <p class="text-xs text-on-surface-variant font-mono"><strong>Nama Berkas:</strong> ${safeFileName}</p>
                     <p class="text-[10px] text-green-700 bg-green-50 px-2 py-1 rounded inline-block font-bold">MIME TYPE VALID: Verified via Server finfo</p>
                 </div>
             `;
 
             const swalConfig = {
-                title: title,
+                title: safeTitle,
                 showDenyButton: true,
                 confirmButtonText: 'Tutup Dokumen',
                 denyButtonText: '<span class="material-symbols-outlined text-xs" style="vertical-align: middle; margin-right: 4px;">download</span>Unduh Berkas',
@@ -1708,28 +1715,33 @@ if (!empty($resolvedPage)) {
                     <div class="mt-4 p-6 bg-surface-container-low rounded-xl border border-outline-variant/10 flex flex-col items-center justify-center">
                         <span class="material-symbols-outlined text-6xl text-red-600 mb-2">picture_as_pdf</span>
                         <p class="text-xs font-bold text-on-surface">Dokumen PDF Terdeteksi</p>
-                        <a href="${url}" target="_blank" class="mt-3 bg-primary hover:bg-primary/95 text-white font-bold text-xs py-2 px-4 rounded flex items-center gap-1.5 transition-all">
+                        <a href="${safeAttrUrl}" target="_blank" rel="noopener noreferrer" class="mt-3 bg-primary hover:bg-primary/95 text-white font-bold text-xs py-2 px-4 rounded flex items-center gap-1.5 transition-all">
                             <span class="material-symbols-outlined text-sm">open_in_new</span> Buka PDF di Tab Baru
                         </a>
                     </div>
                 `;
             } else {
-                const escapedUrl = url.replace(/'/g, "\\'");
                 swalConfig.html = metaHtml + `
-                    <div class="mt-4 bg-surface-container-low/50 p-2 rounded-xl border border-outline-variant/15 text-center group cursor-pointer" onclick="window.openFullscreenImage('${escapedUrl}')" title="Klik untuk memperbesar layar penuh">
+                    <div class="mt-4 bg-surface-container-low/50 p-2 rounded-xl border border-outline-variant/15 text-center group cursor-pointer js-swal-fullscreen-trigger" title="Klik untuk memperbesar layar penuh">
                         <div class="relative overflow-hidden rounded-lg">
-                            <img src="${url}" alt="${title}" class="max-h-[45vh] max-w-full mx-auto object-contain rounded-lg shadow-sm transition-transform duration-300 group-hover:scale-[1.02]" onerror="this.onerror=null; this.src='https://via.placeholder.com/400x300?text=Berkas+Tidak+Ditemukan';" />
+                            <img src="${safeAttrUrl}" alt="${safeTitle}" class="max-h-[45vh] max-w-full mx-auto object-contain rounded-lg shadow-sm transition-transform duration-300 group-hover:scale-[1.02]" onerror="this.onerror=null; this.src='https://via.placeholder.com/400x300?text=Berkas+Tidak+Ditemukan';" />
                             <div class="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1.5 text-white text-xs font-bold backdrop-blur-[1px]">
                                 <span class="material-symbols-outlined text-base">zoom_in</span> Klik Untuk Perbesar (Full Screen)
                             </div>
                         </div>
                     </div>
                 `;
+                swalConfig.didOpen = (popup) => {
+                    const trigger = popup.querySelector('.js-swal-fullscreen-trigger');
+                    if (trigger) {
+                        trigger.addEventListener('click', () => window.openFullscreenImage(safeUrl));
+                    }
+                };
             }
 
             Swal.fire(swalConfig).then((result) => {
-                if (result.isDenied) {
-                    window.location.href = url + (url.includes('?') ? '&' : '?') + 'download=1';
+                if (result.isDenied && safeUrl !== '#') {
+                    window.location.href = safeUrl + (safeUrl.includes('?') ? '&' : '?') + 'download=1';
                 }
             });
         };
@@ -2103,7 +2115,7 @@ if (!empty($resolvedPage)) {
                             title: `Rumah Karyawan (${employeeName})`,
                             icon: { url: "https://maps.google.com/mapfiles/ms/icons/purple-dot.png" }
                         });
-                        const info = new google.maps.InfoWindow({ content: `<b>Rumah Karyawan (${employeeName})</b>` });
+                        const info = new google.maps.InfoWindow({ content: `<b>Rumah Karyawan (${escapeHtml(employeeName)})</b>` });
                         homeMarker.addListener('click', () => info.open(globalGoogleMapInstance, homeMarker));
 
                         new google.maps.Circle({
@@ -2124,8 +2136,8 @@ if (!empty($resolvedPage)) {
                     // Clock-in / Access marker
                     if (inLat && inLng) {
                         const popupText = isAccessTracker 
-                            ? `<b>Lokasi Akses</b><br>Waktu: ${mapConfig.clock_in || '--:--'}`
-                            : `<b>Clock-In (Masuk)</b><br>Waktu: ${mapConfig.clock_in || '--:--'}<br>Mode: ${mapConfig.work_mode || 'WFO'}`;
+                            ? `<b>Lokasi Akses</b><br>Waktu: ${escapeHtml(mapConfig.clock_in || '--:--')}`
+                            : `<b>Clock-In (Masuk)</b><br>Waktu: ${escapeHtml(mapConfig.clock_in || '--:--')}<br>Mode: ${escapeHtml(mapConfig.work_mode || 'WFO')}`;
 
                         const inMarker = new google.maps.Marker({
                             position: { lat: inLat, lng: inLng },
@@ -2146,7 +2158,7 @@ if (!empty($resolvedPage)) {
                             title: "Clock-Out (Pulang)",
                             icon: { url: "https://maps.google.com/mapfiles/ms/icons/red-dot.png" }
                         });
-                        const info = new google.maps.InfoWindow({ content: `<b>Clock-Out (Pulang)</b><br>Waktu: ${mapConfig.clock_out || '--:--'}<br>Mode: ${mapConfig.work_mode_out || '—'}` });
+                        const info = new google.maps.InfoWindow({ content: `<b>Clock-Out (Pulang)</b><br>Waktu: ${escapeHtml(mapConfig.clock_out || '--:--')}<br>Mode: ${escapeHtml(mapConfig.work_mode_out || '—')}` });
                         outMarker.addListener('click', () => info.open(globalGoogleMapInstance, outMarker));
                         globalGoogleMarkers.push(outMarker);
                     }
@@ -2225,7 +2237,7 @@ if (!empty($resolvedPage)) {
                                 iconAnchor: [16, 16],
                                 popupAnchor: [0, -16]
                             })
-                        }).addTo(globalLeafletMapInstance).bindPopup(`<b>Rumah Karyawan (${employeeName})</b>`);
+                        }).addTo(globalLeafletMapInstance).bindPopup(`<b>Rumah Karyawan (${escapeHtml(employeeName)})</b>`);
                         
                         L.circle([homeLat, homeLng], {
                             color: '#6366f1',
@@ -2241,8 +2253,8 @@ if (!empty($resolvedPage)) {
                     // Clock-in / Access marker
                     if (inLat && inLng) {
                         const popupText = isAccessTracker 
-                            ? `<b>Lokasi Akses</b><br>Waktu: ${mapConfig.clock_in || '--:--'}`
-                            : `<b>Clock-In (Masuk)</b><br>Waktu: ${mapConfig.clock_in || '--:--'}<br>Mode: ${mapConfig.work_mode || 'WFO'}`;
+                            ? `<b>Lokasi Akses</b><br>Waktu: ${escapeHtml(mapConfig.clock_in || '--:--')}`
+                            : `<b>Clock-In (Masuk)</b><br>Waktu: ${escapeHtml(mapConfig.clock_in || '--:--')}<br>Mode: ${escapeHtml(mapConfig.work_mode || 'WFO')}`;
 
                         const inMarker = L.marker([inLat, inLng], {
                             icon: L.divIcon({
@@ -2264,7 +2276,7 @@ if (!empty($resolvedPage)) {
                                 iconSize: [16, 16],
                                 iconAnchor: [8, 8]
                             })
-                        }).addTo(globalLeafletMapInstance).bindPopup(`<b>Clock-Out (Pulang)</b><br>Waktu: ${mapConfig.clock_out || '--:--'}<br>Mode: ${mapConfig.work_mode_out || '—'}`);
+                        }).addTo(globalLeafletMapInstance).bindPopup(`<b>Clock-Out (Pulang)</b><br>Waktu: ${escapeHtml(mapConfig.clock_out || '--:--')}<br>Mode: ${escapeHtml(mapConfig.work_mode_out || '—')}`);
                         markers.push(outMarker);
                     }
 
@@ -2331,20 +2343,29 @@ if (!empty($resolvedPage)) {
             });
         });
 
-        // Global Fetch Interceptor to handle Backend/Server/Database errors
+        // Global Fetch Interceptor to handle Backend/Server/Database errors and attach JWT/CSRF headers
         const originalFetch = window.fetch;
         window.fetch = async function(...args) {
             let [resource, config] = args;
-            if (window.jwtToken) {
-                config = config || {};
+            config = config || {};
+            const reqUrlStr = (typeof resource === 'string') ? resource : (resource && resource.url ? resource.url : '');
+            const isSameOrigin = !reqUrlStr || reqUrlStr.startsWith('/') || reqUrlStr.startsWith(window.location.origin);
+            if (isSameOrigin && (window.jwtToken || window.csrfToken)) {
                 config.headers = config.headers || {};
+                const method = (config.method || 'GET').toUpperCase();
                 if (config.headers instanceof Headers) {
-                    if (!config.headers.has('X-JWT-Token')) {
+                    if (window.jwtToken && !config.headers.has('X-JWT-Token')) {
                         config.headers.set('X-JWT-Token', window.jwtToken);
                     }
+                    if (window.csrfToken && method !== 'GET' && method !== 'HEAD' && !config.headers.has('X-CSRF-TOKEN')) {
+                        config.headers.set('X-CSRF-TOKEN', window.csrfToken);
+                    }
                 } else {
-                    if (!config.headers['X-JWT-Token']) {
+                    if (window.jwtToken && !config.headers['X-JWT-Token']) {
                         config.headers['X-JWT-Token'] = window.jwtToken;
+                    }
+                    if (window.csrfToken && method !== 'GET' && method !== 'HEAD' && !config.headers['X-CSRF-TOKEN']) {
+                        config.headers['X-CSRF-TOKEN'] = window.csrfToken;
                     }
                 }
                 args = [resource, config];
@@ -2656,8 +2677,8 @@ if (!empty($resolvedPage)) {
             overlay.classList.remove('hidden');
         };
     </script>
-    <!-- SSE Real-time Notifications (Excluded for Superadmin) -->
-    <?php if ($sessRole !== 'superadmin' && ($_SESSION['original_role'] ?? '') !== 'superadmin'): ?>
+    <!-- SSE Real-time Notifications (Excluded for Superadmin and Candidate) -->
+    <?php if ($sessRole !== 'superadmin' && $sessRole !== 'candidate' && ($_SESSION['original_role'] ?? '') !== 'superadmin'): ?>
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             if (typeof EventSource !== 'undefined') {
@@ -2704,7 +2725,7 @@ if (!empty($resolvedPage)) {
                                         position: 'top-end',
                                         icon: 'info',
                                         title: notif.title,
-                                        html: notif.message,
+                                        text: notif.message,
                                         showConfirmButton: true,
                                         confirmButtonColor: '#000666',
                                         confirmButtonText: 'Tutup / OK',

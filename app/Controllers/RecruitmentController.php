@@ -114,6 +114,27 @@ class RecruitmentController {
 
         try {
             $db = $this->getDb();
+            $userId = $_SESSION['user_id'] ?? '';
+            $isSuperAdmin = (($_SESSION['role'] ?? '') === 'superadmin');
+
+            if (!$isSuperAdmin) {
+                $stmtOwn = $db->prepare("
+                    SELECT ji.id FROM job_interviews ji
+                    JOIN job_applications ja ON ji.application_id = ja.id
+                    WHERE ji.id = :id AND (ja.candidate_id = :uid OR LOWER(ja.candidate_email) = LOWER(:email))
+                    LIMIT 1
+                ");
+                $stmtOwn->execute([
+                    'id' => $interviewId,
+                    'uid' => $userId,
+                    'email' => $_SESSION['email'] ?? ''
+                ]);
+                if (!$stmtOwn->fetchColumn()) {
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Jadwal wawancara ini bukan milik Anda.']);
+                    return;
+                }
+            }
+
             $status = ($action === 'accept') ? 'accepted' : 'reschedule_requested';
 
             $stmt = $db->prepare("
@@ -165,15 +186,32 @@ class RecruitmentController {
 
         try {
             $db = $this->getDb();
+            $userId = $_SESSION['user_id'] ?? '';
+            $isSuperAdmin = (($_SESSION['role'] ?? '') === 'superadmin');
             
-            // Get interview details to know the application_id
-            $stmtInt = $db->prepare("SELECT application_id FROM job_interviews WHERE id = :id");
+            // Get interview details + requisition department
+            $stmtInt = $db->prepare("
+                SELECT ji.application_id, jr.department_id
+                FROM job_interviews ji
+                JOIN job_applications ja ON ji.application_id = ja.id
+                JOIN job_requisitions jr ON ja.requisition_id = jr.id
+                WHERE ji.id = :id
+            ");
             $stmtInt->execute(['id' => $interviewId]);
-            $appId = $stmtInt->fetchColumn();
+            $intRow = $stmtInt->fetch(PDO::FETCH_ASSOC);
+            $appId = $intRow['application_id'] ?? null;
 
             if (!$appId) {
                 echo json_encode(['success' => false, 'message' => 'Sesi wawancara tidak ditemukan.']);
                 return;
+            }
+
+            if (!$isSuperAdmin) {
+                $mgrDeptId = $_SESSION['department_id'] ?? null;
+                if (empty($mgrDeptId) || $mgrDeptId !== ($intRow['department_id'] ?? null)) {
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda hanya dapat mengevaluasi kandidat untuk departemen Anda sendiri.']);
+                    return;
+                }
             }
 
             // Update interview evaluation
@@ -263,13 +301,24 @@ class RecruitmentController {
                 echo json_encode(['success' => false, 'message' => 'Ukuran file Offering Letter maksimal 10MB.']);
                 return;
             }
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $realMime = finfo_file($finfo, $file['tmp_name']);
+            finfo_close($finfo);
+            $offerMimeMap = [
+                'application/pdf' => 'pdf',
+                'application/msword' => 'doc',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+            ];
+            if (!isset($offerMimeMap[$realMime])) {
+                echo json_encode(['success' => false, 'message' => 'Format file Offering Letter harus berupa PDF, DOC, atau DOCX.']);
+                return;
+            }
             $uploadDir = __DIR__ . '/../../public/uploads/offerings/';
             if (!file_exists($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
             }
-            $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-            if (empty($ext)) $ext = 'pdf';
-            $filename = 'offer_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
+            $ext = $offerMimeMap[$realMime];
+            $filename = 'offer_' . bin2hex(random_bytes(8)) . '.' . $ext;
             if (move_uploaded_file($file['tmp_name'], $uploadDir . $filename)) {
                 $letterPath = '/uploads/offerings/' . $filename;
             }
@@ -355,15 +404,32 @@ class RecruitmentController {
 
         try {
             $db = $this->getDb();
+            $userId = $_SESSION['user_id'] ?? '';
+            $isSuperAdmin = (($_SESSION['role'] ?? '') === 'superadmin');
 
-            // Get offer details
-            $stmtOffer = $db->prepare("SELECT application_id FROM job_offers WHERE id = :id");
+            // Get offer details + verify candidate ownership
+            $stmtOffer = $db->prepare("
+                SELECT jo.application_id, ja.candidate_id, ja.candidate_email
+                FROM job_offers jo
+                JOIN job_applications ja ON jo.application_id = ja.id
+                WHERE jo.id = :id
+            ");
             $stmtOffer->execute(['id' => $offerId]);
-            $appId = $stmtOffer->fetchColumn();
+            $offerRow = $stmtOffer->fetch(PDO::FETCH_ASSOC);
+            $appId = $offerRow['application_id'] ?? null;
 
             if (!$appId) {
                 echo json_encode(['success' => false, 'message' => 'Data penawaran tidak ditemukan.']);
                 return;
+            }
+
+            if (!$isSuperAdmin) {
+                $sessEmail = strtolower(trim((string)($_SESSION['email'] ?? '')));
+                $candEmail = strtolower(trim((string)($offerRow['candidate_email'] ?? '')));
+                if (($offerRow['candidate_id'] ?? '') !== $userId && ($sessEmail === '' || $candEmail !== $sessEmail)) {
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Penawaran ini bukan milik Anda.']);
+                    return;
+                }
             }
 
             if ($action === 'sign') {
@@ -424,7 +490,11 @@ class RecruitmentController {
                 mkdir($storageDir, 0755, true);
             }
 
-            $allowedMimes = ['image/jpeg', 'image/png', 'application/pdf'];
+            $onbExtMap = [
+                'image/jpeg' => 'jpg',
+                'image/png' => 'png',
+                'application/pdf' => 'pdf',
+            ];
             $fileFields = ['ktp_file', 'kk_file', 'npwp_file', 'bank_book_file'];
             $uploadedPaths = [];
 
@@ -442,12 +512,12 @@ class RecruitmentController {
                     $mime = finfo_file($finfo, $fileTmp);
                     finfo_close($finfo);
 
-                    if (!in_array($mime, $allowedMimes)) {
+                    if (!isset($onbExtMap[$mime])) {
                         echo json_encode(['success' => false, 'message' => "Format berkas $field harus berupa PDF, JPG, atau PNG."]);
                         return;
                     }
 
-                    $ext = pathinfo($_FILES[$field]['name'], PATHINFO_EXTENSION);
+                    $ext = $onbExtMap[$mime];
                     $newFilename = $field . '_' . bin2hex(random_bytes(12)) . '.' . $ext;
                     $destination = $storageDir . $newFilename;
 
@@ -559,14 +629,19 @@ class RecruitmentController {
             $db = $this->getDb();
             $db->beginTransaction();
 
-            // Fetch target user
-            $stmtUser = $db->prepare("SELECT first_name, last_name, email, employee_id FROM users WHERE id = :id FOR UPDATE");
+            // Fetch target user & verify they are currently a candidate
+            $stmtUser = $db->prepare("SELECT first_name, last_name, email, employee_id, role FROM users WHERE id = :id FOR UPDATE");
             $stmtUser->execute(['id' => $targetUserId]);
             $user = $stmtUser->fetch(PDO::FETCH_ASSOC);
 
             if (!$user) {
                 $db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Data pengguna kandidat tidak ditemukan.']);
+                return;
+            }
+            if (($user['role'] ?? '') !== 'candidate') {
+                $db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akun tersebut sudah bukan kandidat aktif.']);
                 return;
             }
 
@@ -626,16 +701,16 @@ class RecruitmentController {
                 'job_title' => $jobTitle
             ]);
 
-            // Insert audit log
+            // Insert audit log matching schema (id, user_id, action, table_name, ip_address)
             $actorName = $_SESSION['name'] ?? 'HR Ops';
             $candidateName = trim($user['first_name'] . ' ' . $user['last_name']);
             $stmtAudit = $db->prepare("
-                INSERT INTO audit_logs (id, user_id, action, details, ip_address, created_at)
-                VALUES (UUID(), :actor_id, 'APPROVE_ONBOARDING', :details, :ip, NOW())
+                INSERT INTO audit_logs (id, user_id, action, table_name, ip_address, created_at)
+                VALUES (UUID(), :actor_id, :action, 'users', :ip, NOW())
             ");
             $stmtAudit->execute([
                 'actor_id' => $_SESSION['user_id'],
-                'details' => "$actorName menyetujui onboarding kandidat $candidateName ($employeeId) dan mengaktifkan status karyawan.",
+                'action' => "$actorName menyetujui onboarding kandidat $candidateName ($employeeId) dan mengaktifkan status karyawan.",
                 'ip' => $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1'
             ]);
 

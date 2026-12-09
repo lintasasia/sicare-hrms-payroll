@@ -611,9 +611,10 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
             }
         })
         .catch((err) => {
+            const escErr = String(err.message || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             Swal.fire({ 
                 title: 'Error', 
-                html: `Gagal memuat data payroll:<br><pre class="text-[10px] text-red-650 font-mono text-left bg-surface-container-low p-3 mt-2 rounded max-h-48 overflow-y-auto whitespace-pre-wrap">${err.message}</pre>`, 
+                html: `Gagal memuat data payroll:<br><pre class="text-[10px] text-red-650 font-mono text-left bg-surface-container-low p-3 mt-2 rounded max-h-48 overflow-y-auto whitespace-pre-wrap">${escErr}</pre>`, 
                 icon: 'error', 
                 confirmButtonColor: '#ba1a1a' 
             });
@@ -672,7 +673,9 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
         emptyState.classList.add('hidden');
         countBadge.textContent = `${payrollData.length} Karyawan`;
 
+        const escHtml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
         payrollData.forEach((p, idx) => {
+            const safePid = escHtml(p.id);
             const tr = document.createElement('tr');
             tr.id = `row-${p.id}`;
             tr.className = "hover:bg-surface-container-lowest transition-colors text-xs font-semibold text-on-surface";
@@ -684,17 +687,17 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
             const formattedOvertime = new Intl.NumberFormat('id-ID').format(p.overtime || 0);
             const formattedOtherDeduction = new Intl.NumberFormat('id-ID').format(p.other_deduction || 0);
 
-            const statusClass = p.status.toLowerCase();
+            const statusClass = escHtml(String(p.status || '').toLowerCase());
 
             tr.innerHTML = `
                 <td class="p-4 text-center">
-                    <input type="checkbox" value="${p.id}" onchange="window.updateSelectedCount()"
+                    <input type="checkbox" value="${safePid}" onchange="window.updateSelectedCount()"
                         class="row-checkbox rounded border-outline-variant/30 text-primary focus:ring-primary focus:ring-opacity-20 cursor-pointer" />
                 </td>
                 <td class="p-4">
                     <div class="flex flex-col">
-                        <span class="font-bold text-gray-800 text-[13px]">${p.first_name} ${p.last_name || ''}</span>
-                        <span class="text-[10px] text-on-surface-variant font-medium mt-0.5">${p.employee_id} · ${p.job_title || '-'}</span>
+                        <span class="font-bold text-gray-800 text-[13px]">${escHtml(p.first_name)} ${escHtml(p.last_name || '')}</span>
+                        <span class="text-[10px] text-on-surface-variant font-medium mt-0.5">${escHtml(p.employee_id)} · ${escHtml(p.job_title || '-')}</span>
                     </div>
                 </td>
                 <td class="p-4 text-right font-mono">${window.formatIDR(p.base_salary)}</td>
@@ -703,7 +706,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                 <td class="p-4 text-right font-mono">
                     ${isDraft 
                         ? `<input type="text" class="input-bonus w-full bg-surface-container-low border border-outline-variant/30 text-on-surface text-right py-1 px-2.5 rounded-lg focus:outline-none" 
-                             value="${formattedBonus}" onchange="window.updateBonus('${p.id}', this)"
+                             value="${formattedBonus}" onchange="window.updateBonus('${safePid}', this)"
                              oninput="this.value = this.value.replace(/[^0-9]/g, '').replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');" />`
                         : `<span class="text-gray-850 font-bold">${window.formatIDR(p.bonus)}</span>`
                     }
@@ -711,7 +714,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                 <td class="p-4 text-right font-mono">
                     ${isDraft 
                         ? `<input type="text" class="input-bonus w-full bg-surface-container-low border border-outline-variant/30 text-on-surface text-right py-1 px-2.5 rounded-lg focus:outline-none" 
-                             value="${formattedOvertime}" onchange="window.updateOvertime('${p.id}', this)"
+                             value="${formattedOvertime}" onchange="window.updateOvertime('${safePid}', this)"
                              oninput="this.value = this.value.replace(/[^0-9]/g, '').replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');" />`
                         : `<span class="text-gray-850 font-bold">${window.formatIDR(p.overtime || 0)}</span>`
                     }
@@ -721,18 +724,18 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                 <td class="p-4 text-right font-mono text-red-600">
                     ${isDraft 
                         ? `<input type="text" class="input-bonus w-full bg-surface-container-low border border-outline-variant/30 text-red-600 text-right py-1 px-2.5 rounded-lg focus:outline-none" 
-                             value="${formattedOtherDeduction}" onchange="window.updateOtherDeduction('${p.id}', this)"
+                             value="${formattedOtherDeduction}" onchange="window.updateOtherDeduction('${safePid}', this)"
                              oninput="this.value = this.value.replace(/[^0-9]/g, '').replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');" />`
                         : `<span class="text-red-650 font-bold">-${window.formatIDR(p.other_deduction || 0)}</span>`
                     }
                 </td>
-                <td class="p-4 text-right font-mono font-bold text-primary text-[13px]" id="net-${p.id}">${window.formatIDR(p.net_salary)}</td>
+                <td class="p-4 text-right font-mono font-bold text-primary text-[13px]" id="net-${safePid}">${window.formatIDR(p.net_salary)}</td>
                 <td class="p-4 text-center">
                     <span class="badge-status ${statusClass}">
                         <span class="material-symbols-outlined text-xs font-bold">
                             ${p.status === 'Draft' ? 'draft' : (p.status === 'Approved' ? 'verified' : 'task_alt')}
                         </span>
-                        ${p.status}
+                        ${escHtml(p.status)}
                     </span>
                 </td>
                 <td class="p-4 text-center">

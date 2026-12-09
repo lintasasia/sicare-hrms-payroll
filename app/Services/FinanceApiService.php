@@ -99,6 +99,10 @@ class FinanceApiService {
      */
     private function request(string $method, string $endpoint, ?array $payload = null): ?array {
         $url = $this->baseUrl . $endpoint;
+        if (function_exists('validate_external_url_ssrf') && !validate_external_url_ssrf($url, true)) {
+            error_log("[FinanceApiService] Blocked unsafe/private target URL.");
+            return null;
+        }
 
         $ch = curl_init();
         $headers = [
@@ -109,6 +113,7 @@ class FinanceApiService {
 
         curl_setopt($ch, CURLOPT_URL, $url);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, false);
         curl_setopt($ch, CURLOPT_TIMEOUT, $this->timeout);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);

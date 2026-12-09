@@ -280,10 +280,22 @@ function openRubricModal(r) {
     const linksContainer = document.getElementById('rubric-links');
     linksContainer.innerHTML = '';
     if (r.resume_path) {
-        linksContainer.innerHTML += `<a href="/document/view?file=${encodeURIComponent(r.resume_path)}" target="_blank" class="px-3 py-1.5 bg-primary/10 text-primary font-bold rounded-lg text-xs hover:bg-primary/20 transition-colors">CV / Resume</a>`;
+        const aResume = document.createElement('a');
+        aResume.href = '/document/view?file=' + encodeURIComponent(r.resume_path);
+        aResume.target = '_blank';
+        aResume.rel = 'noopener noreferrer';
+        aResume.className = 'px-3 py-1.5 bg-primary/10 text-primary font-bold rounded-lg text-xs hover:bg-primary/20 transition-colors';
+        aResume.textContent = 'CV / Resume';
+        linksContainer.appendChild(aResume);
     }
-    if (r.portfolio_url) {
-        linksContainer.innerHTML += `<a href="${r.portfolio_url}" target="_blank" class="px-3 py-1.5 bg-surface-container text-on-surface font-bold rounded-lg text-xs hover:bg-outline-variant/20 transition-colors">Portofolio</a>`;
+    if (r.portfolio_url && /^https?:\/\//i.test(String(r.portfolio_url))) {
+        const aPort = document.createElement('a');
+        aPort.href = String(r.portfolio_url);
+        aPort.target = '_blank';
+        aPort.rel = 'noopener noreferrer';
+        aPort.className = 'px-3 py-1.5 bg-surface-container text-on-surface font-bold rounded-lg text-xs hover:bg-outline-variant/20 transition-colors';
+        aPort.textContent = 'Portofolio';
+        linksContainer.appendChild(aPort);
     }
 
     // Set scores if already evaluated

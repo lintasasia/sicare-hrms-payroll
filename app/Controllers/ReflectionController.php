@@ -83,13 +83,8 @@ class ReflectionController {
 
             if ($existing) {
                 if ($existing['status'] === 'completed' || $existing['status'] === 'submitted') {
-                    // If already submitted, employee cannot edit unless manager unlocks or they save as draft before sending.
-                    // Wait, if it is submitted, they can only edit if they are saving as draft again or if it was locked.
-                    // Let's prevent editing already submitted/completed reflections to maintain data integrity.
-                    if ($status === 'submitted' || $existing['status'] === 'completed') {
-                        echo json_encode(['success' => false, 'message' => 'Refleksi untuk periode ini telah dikirim atau diselesaikan dan tidak dapat diubah lagi.']);
-                        return;
-                    }
+                    echo json_encode(['success' => false, 'message' => 'Refleksi untuk periode ini telah dikirim atau diselesaikan dan tidak dapat diubah lagi.']);
+                    return;
                 }
 
                 // Update
@@ -221,17 +216,20 @@ class ReflectionController {
                 return;
             }
 
-            // If user is manager, verify they manage the employee
-            if ($_SESSION['role'] === 'hiring_manager') {
-                $stmtCheck = $db->prepare("
-                    SELECT u.id 
-                    FROM users u
-                    WHERE u.id = :emp_id AND u.department_id IN (
-                        SELECT d.id FROM departments d WHERE d.id = u.department_id
-                    )
-                ");
-                // Manager check is simple: they can review anyone. In real enterprise, it checks department_id.
-                // Let's assume the manager has permission.
+            // Verify hiring_manager manages the target employee's department
+            if (in_array($_SESSION['role'] ?? '', ['hiring_manager', 'manager'], true)) {
+                $stmtMgrDept = $db->prepare("SELECT department_id FROM users WHERE id = :id LIMIT 1");
+                $stmtMgrDept->execute(['id' => $managerId]);
+                $mgrDeptId = $stmtMgrDept->fetchColumn();
+
+                $stmtEmpDept = $db->prepare("SELECT department_id FROM users WHERE id = :id LIMIT 1");
+                $stmtEmpDept->execute(['id' => $reflection['user_id']]);
+                $empDeptId = $stmtEmpDept->fetchColumn();
+
+                if (empty($mgrDeptId) || $mgrDeptId !== $empDeptId) {
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda hanya dapat meninjau refleksi karyawan dalam departemen Anda.']);
+                    return;
+                }
             }
 
             // Update feedback

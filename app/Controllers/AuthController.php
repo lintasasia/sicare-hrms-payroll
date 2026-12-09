@@ -109,6 +109,9 @@ class AuthController {
                 $db->prepare("DELETE FROM login_attempts WHERE email = ? AND ip_address = ?")->execute([$email, $ipAddress]);
 
                 if (session_status() === PHP_SESSION_NONE) session_start();
+                if (PHP_SAPI !== "cli") {
+                    session_regenerate_id(true);
+                }
                 $_SESSION["user_id"] = $user["id"];
                 $_SESSION["role"] = $user["role"];
                 $_SESSION["role_id"] = $user["role_id"];
@@ -190,10 +193,7 @@ class AuthController {
                 
                 session_write_close();
                 
-                $redirect = $_POST["redirect"] ?? "";
-                if (empty($redirect) || !str_starts_with($redirect, "/")) {
-                    $redirect = "/dashboard";
-                }
+                $redirect = sanitize_redirect_path($_POST["redirect"] ?? "", "/dashboard");
                 
                 echo json_encode(["success" => true, "message" => "Berhasil masuk!", "redirect" => $redirect]);
             } else {
@@ -308,21 +308,41 @@ class AuthController {
             if (!file_exists($uploadDirResumes)) mkdir($uploadDirResumes, 0755, true);
             if (!file_exists($uploadDirLetters)) mkdir($uploadDirLetters, 0755, true);
             
+            $docMimeMap = [
+                'application/pdf' => 'pdf',
+                'application/msword' => 'doc',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+            ];
+
             if (isset($_FILES['resume']) && $_FILES['resume']['error'] === UPLOAD_ERR_OK) {
                 $file = $_FILES['resume'];
-                $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-                $filename = 'resume_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
-                if (move_uploaded_file($file['tmp_name'], $uploadDirResumes . $filename)) {
-                    $resumePath = '/uploads/resumes/' . $filename;
+                if ($file['size'] <= 5242880) {
+                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                    $realMime = finfo_file($finfo, $file['tmp_name']);
+                    finfo_close($finfo);
+                    if (isset($docMimeMap[$realMime])) {
+                        $ext = $docMimeMap[$realMime];
+                        $filename = 'resume_' . bin2hex(random_bytes(8)) . '.' . $ext;
+                        if (move_uploaded_file($file['tmp_name'], $uploadDirResumes . $filename)) {
+                            $resumePath = '/uploads/resumes/' . $filename;
+                        }
+                    }
                 }
             }
             
             if (isset($_FILES['cover_letter']) && $_FILES['cover_letter']['error'] === UPLOAD_ERR_OK) {
                 $file = $_FILES['cover_letter'];
-                $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-                $filename = 'cover_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
-                if (move_uploaded_file($file['tmp_name'], $uploadDirLetters . $filename)) {
-                    $coverLetterPath = '/uploads/cover_letters/' . $filename;
+                if ($file['size'] <= 5242880) {
+                    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                    $realMime = finfo_file($finfo, $file['tmp_name']);
+                    finfo_close($finfo);
+                    if (isset($docMimeMap[$realMime])) {
+                        $ext = $docMimeMap[$realMime];
+                        $filename = 'cover_' . bin2hex(random_bytes(8)) . '.' . $ext;
+                        if (move_uploaded_file($file['tmp_name'], $uploadDirLetters . $filename)) {
+                            $coverLetterPath = '/uploads/cover_letters/' . $filename;
+                        }
+                    }
                 }
             }
             
@@ -429,14 +449,21 @@ class AuthController {
                     echo json_encode(['success' => false, 'message' => 'Format file CV tidak valid. Hanya PDF dan DOCX yang diperbolehkan. File Anda terdeteksi sebagai: ' . $realMime]);
                     return;
                 }
-                $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-                if (empty($ext)) $ext = ($realMime === 'application/pdf') ? 'pdf' : 'docx';
-                $filename = 'resume_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
+                $docMimeExtMap = [
+                    'application/pdf' => 'pdf',
+                    'application/msword' => 'doc',
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+                ];
+                $ext = $docMimeExtMap[$realMime] ?? 'pdf';
+                $filename = 'resume_' . bin2hex(random_bytes(8)) . '.' . $ext;
                 if (move_uploaded_file($file['tmp_name'], $uploadDirResumes . $filename)) {
-                    // Delete old resume file from disk
+                    // Delete old resume file from disk safely within uploads base
                     if (!empty($existing['resume_file'])) {
-                        $oldFile = __DIR__ . '/../../public' . $existing['resume_file'];
-                        if (file_exists($oldFile)) @unlink($oldFile);
+                        $uploadsBase = realpath(__DIR__ . '/../../public/uploads');
+                        $oldFile = realpath(__DIR__ . '/../../public/' . ltrim((string)$existing['resume_file'], '/'));
+                        if ($uploadsBase && $oldFile && strpos($oldFile, $uploadsBase . DIRECTORY_SEPARATOR) === 0 && is_file($oldFile)) {
+                            @unlink($oldFile);
+                        }
                     }
                     $resumePath = '/uploads/resumes/' . $filename;
                 }
@@ -457,14 +484,21 @@ class AuthController {
                     echo json_encode(['success' => false, 'message' => 'Format file Surat Lamaran tidak valid. Hanya PDF dan DOCX yang diperbolehkan. File Anda terdeteksi sebagai: ' . $realMime]);
                     return;
                 }
-                $ext = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-                if (empty($ext)) $ext = ($realMime === 'application/pdf') ? 'pdf' : 'docx';
-                $filename = 'cover_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
+                $docMimeExtMap = [
+                    'application/pdf' => 'pdf',
+                    'application/msword' => 'doc',
+                    'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+                ];
+                $ext = $docMimeExtMap[$realMime] ?? 'pdf';
+                $filename = 'cover_' . bin2hex(random_bytes(8)) . '.' . $ext;
                 if (move_uploaded_file($file['tmp_name'], $uploadDirLetters . $filename)) {
-                    // Delete old cover letter file from disk
+                    // Delete old cover letter file from disk safely within uploads base
                     if (!empty($existing['cover_letter_file'])) {
-                        $oldFile = __DIR__ . '/../../public' . $existing['cover_letter_file'];
-                        if (file_exists($oldFile)) @unlink($oldFile);
+                        $uploadsBase = realpath(__DIR__ . '/../../public/uploads');
+                        $oldFile = realpath(__DIR__ . '/../../public/' . ltrim((string)$existing['cover_letter_file'], '/'));
+                        if ($uploadsBase && $oldFile && strpos($oldFile, $uploadsBase . DIRECTORY_SEPARATOR) === 0 && is_file($oldFile)) {
+                            @unlink($oldFile);
+                        }
                     }
                     $coverLetterPath = '/uploads/cover_letters/' . $filename;
                 }
@@ -534,12 +568,33 @@ class AuthController {
         $allowedBase = realpath(__DIR__ . '/../../public/uploads');
 
         $normFull = str_replace('\\', '/', strtolower($fullPath ?: ''));
-        $normBase = str_replace('\\', '/', strtolower($allowedBase ?: ''));
+        $normBase = rtrim(str_replace('\\', '/', strtolower($allowedBase ?: '')), '/') . '/';
 
-        if (!$fullPath || !$allowedBase || strpos($normFull, $normBase) !== 0 || !file_exists($fullPath)) {
+        if (!$fullPath || !$allowedBase || strpos($normFull, $normBase) !== 0 || !is_file($fullPath)) {
             http_response_code(404);
             echo 'File tidak ditemukan.';
             exit;
+        }
+
+        // Verify ownership or privileged recruiter/HR/manager role
+        $sessRole = $_SESSION['role'] ?? 'candidate';
+        $sessUserId = (string)($_SESSION['user_id'] ?? '');
+        $privilegedDocRoles = ['superadmin', 'admin', 'hr_ops', 'recruiter', 'hiring_manager', 'executive'];
+        if (!in_array($sessRole, $privilegedDocRoles, true)) {
+            try {
+                $dbDoc = \App\Config\Database::getInstance()->getConnection();
+                $stmtOwn = $dbDoc->prepare("SELECT id FROM users WHERE id = :uid AND (resume_file = :f1 OR cover_letter_file = :f2) LIMIT 1");
+                $stmtOwn->execute(['uid' => $sessUserId, 'f1' => $file, 'f2' => $file]);
+                if (!$stmtOwn->fetchColumn()) {
+                    http_response_code(403);
+                    echo 'Akses ditolak.';
+                    exit;
+                }
+            } catch (\Exception $e) {
+                http_response_code(403);
+                echo 'Akses ditolak.';
+                exit;
+            }
         }
 
         $finfo    = finfo_open(FILEINFO_MIME_TYPE);
@@ -582,45 +637,25 @@ class AuthController {
      */
     private function getGoogleRedirectUri() {
         $envUri = $_ENV["GOOGLE_REDIRECT_URI"] ?? "";
-        
         $protocol = (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off") ? "https" : "http";
         if (isset($_SERVER["HTTP_X_FORWARDED_PROTO"]) && $_SERVER["HTTP_X_FORWARDED_PROTO"] === "https") {
             $protocol = "https";
         }
-        
-        // Handle X-Forwarded-Host if behind a proxy
-        $host = $_SERVER["HTTP_X_FORWARDED_HOST"] ?? $_SERVER["HTTP_HOST"] ?? "localhost:8000";
-        // Strip ports or multiple hosts if present in header
-        if (strpos($host, ",") !== false) {
-            $parts = explode(",", $host);
-            $host = trim(end($parts));
-        }
-        
+
         if (!empty($envUri)) {
-            $parsedEnv = parse_url($envUri);
-            $envHost = $parsedEnv["host"] ?? "";
-            
-            // Check if current request host is different from the env host
-            // and build redirect URI using current host's protocol and host, but retaining path
-            $reqHostOnly = parse_url($protocol . "://" . $host, PHP_URL_HOST);
-            
-            if ($envHost !== $reqHostOnly && !empty($reqHostOnly)) {
-                $path = $parsedEnv["path"] ?? "/auth/google/callback";
-                $query = isset($parsedEnv["query"]) ? "?" . $parsedEnv["query"] : "";
-                return "{$protocol}://{$host}{$path}{$query}";
-            }
-            
-            // Behind SSL terminating load balancers, automatically adjust http:// to https://
             if ($protocol === "https" && str_starts_with($envUri, "http://")) {
-                $envHostUrl = parse_url($envUri, PHP_URL_HOST);
-                $reqHostUrl = parse_url($protocol . "://" . $host, PHP_URL_HOST);
-                if ($envHostUrl === $reqHostUrl) {
-                    return str_replace("http://", "https://", $envUri);
-                }
+                return "https://" . substr($envUri, 7);
             }
             return $envUri;
         }
 
+        $appUrl = $_ENV["APP_URL"] ?? "";
+        if (!empty($appUrl)) {
+            return rtrim($appUrl, "/") . "/auth/google/callback";
+        }
+
+        $host = $_SERVER["SERVER_NAME"] ?? $_SERVER["HTTP_HOST"] ?? "localhost:8000";
+        $host = preg_replace('/[^a-zA-Z0-9.\-:]/', '', (string)$host) ?: "localhost:8000";
         return "{$protocol}://{$host}/auth/google/callback";
     }
 
@@ -634,11 +669,17 @@ class AuthController {
      * @return void
      */
     public function googleRedirect() {
-        $clientId = $_ENV["GOOGLE_CLIENT_ID"];
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
+        $oauthState = bin2hex(random_bytes(24));
+        $_SESSION["oauth_state"] = $oauthState;
+
+        $clientId = $_ENV["GOOGLE_CLIENT_ID"] ?? "";
         $redirectUri = urlencode($this->getGoogleRedirectUri());
         $scope = urlencode("email profile");
         
-        $url = "https://accounts.google.com/o/oauth2/v2/auth?client_id={$clientId}&redirect_uri={$redirectUri}&response_type=code&scope={$scope}&access_type=online";
+        $url = "https://accounts.google.com/o/oauth2/v2/auth?client_id=" . urlencode($clientId) . "&redirect_uri={$redirectUri}&response_type=code&scope={$scope}&access_type=online&state=" . urlencode($oauthState);
         header("Location: $url");
         exit;
     }
@@ -655,43 +696,46 @@ class AuthController {
      * @return void
      */
     public function googleCallback() {
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
         $code = $_GET["code"] ?? null;
-        if (!$code) {
+        $state = (string)($_GET["state"] ?? "");
+        $expectedState = (string)($_SESSION["oauth_state"] ?? "");
+        unset($_SESSION["oauth_state"]);
+
+        if (!$code || empty($state) || empty($expectedState) || !hash_equals($expectedState, $state)) {
             header("Location: /signin?error=auth_failed");
             exit;
         }
 
         $ch = curl_init("https://oauth2.googleapis.com/token");
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
         curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query([
-            "client_id" => $_ENV["GOOGLE_CLIENT_ID"],
-            "client_secret" => $_ENV["GOOGLE_CLIENT_SECRET"],
+            "client_id" => $_ENV["GOOGLE_CLIENT_ID"] ?? "",
+            "client_secret" => $_ENV["GOOGLE_CLIENT_SECRET"] ?? "",
             "redirect_uri" => $this->getGoogleRedirectUri(),
             "grant_type" => "authorization_code",
             "code" => $code
         ]));
         $response = curl_exec($ch);
-        
-        // Fail-safe: if cURL fails due to SSL peer verification issues on custom VPS systems
-        if ($response === false) {
-            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-            $response = curl_exec($ch);
-        }
         curl_close($ch);
         
-        $tokenData = json_decode($response, true);
+        $tokenData = json_decode((string)$response, true);
         if (isset($tokenData["access_token"])) {
             $ch = curl_init("https://www.googleapis.com/oauth2/v2/userinfo");
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
             curl_setopt($ch, CURLOPT_HTTPHEADER, ["Authorization: Bearer " . $tokenData["access_token"]]);
             $profileResponse = curl_exec($ch);
-            if ($profileResponse === false) {
-                curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-                $profileResponse = curl_exec($ch);
-            }
             curl_close($ch);
             
-            $profile = json_decode($profileResponse, true);
+            $profile = json_decode((string)$profileResponse, true);
             
             if (isset($profile["email"])) {
                 $userModel = new User();
@@ -702,14 +746,20 @@ class AuthController {
                     $infoMsg = "Akun dengan email " . $profile["email"] . " tidak ditemukan. Silakan mendaftar terlebih dahulu untuk menggunakan layanan siCare.";
                     header("Location: /signup?info=" . urlencode($infoMsg));
                     exit;
-                } else {
-                    $resolvedPic = resolveProfilePicture($profile["email"], $googlePic);
-                    $userModel->updateProfilePicture($user["id"], $resolvedPic);
-                    $user["profile_picture"] = $resolvedPic;
+                }
+                if (!empty($user["is_deleted"]) || !empty($user["is_suspended"])) {
+                    header("Location: /signin?error=account_suspended");
+                    exit;
                 }
 
+                $resolvedPic = resolveProfilePicture($profile["email"], $googlePic);
+                $userModel->updateProfilePicture($user["id"], $resolvedPic);
+                $user["profile_picture"] = $resolvedPic;
+
                 if ($user) {
-                    if (session_status() === PHP_SESSION_NONE) session_start();
+                    if (PHP_SAPI !== "cli") {
+                        session_regenerate_id(true);
+                    }
                     $_SESSION["user_id"] = $user["id"];
                     $_SESSION["role"] = $user["role"];
                     $_SESSION["role_id"] = $user["role_id"] ?? null;
@@ -775,11 +825,14 @@ class AuthController {
                         setcookie(
                             session_name(),
                             session_id(),
-                            time() + 7 * 86400,
-                            $params["path"],
-                            $params["domain"] ?? "",
-                            $params["secure"] ?? false,
-                            $params["httponly"] ?? true
+                            [
+                                "expires" => time() + 7 * 86400,
+                                "path" => $params["path"] ?: "/",
+                                "domain" => $params["domain"] ?? "",
+                                "secure" => $isSecure,
+                                "httponly" => true,
+                                "samesite" => "Lax"
+                            ]
                         );
                     }
     
@@ -806,7 +859,9 @@ class AuthController {
      */
     public function saveProfile() {
         header("Content-Type: application/json");
-        session_start();
+        if (session_status() === PHP_SESSION_NONE) {
+            session_start();
+        }
 
         if (!isset($_SESSION["user_id"])) {
             echo json_encode(["success" => false, "message" => "Akses ditolak."]);
@@ -884,6 +939,13 @@ class AuthController {
 
             $stmt = $db->prepare($query);
             $stmt->execute($params);
+
+            if (!empty($password)) {
+                purge_user_sessions($db, $userId, session_id(), true);
+                if (PHP_SAPI !== "cli") {
+                    session_regenerate_id(true);
+                }
+            }
 
             // Update backup email in user_emails
             if (!empty($emailCadangan)) {
@@ -968,6 +1030,11 @@ class AuthController {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
+
+        if (!verify_csrf_token()) {
+            echo json_encode(["success" => false, "message" => "Token CSRF tidak valid."]);
+            return;
+        }
         
         // Impersonation is only allowed for Super Admins
         $isSuperAdmin = ($_SESSION["role"] ?? "") === "superadmin" || ($_SESSION["original_role"] ?? "") === "superadmin";
@@ -984,13 +1051,17 @@ class AuthController {
 
         try {
             $db = \App\Config\Database::getInstance()->getConnection();
-            $stmt = $db->prepare("SELECT * FROM users WHERE id = :id LIMIT 1");
+            $stmt = $db->prepare("SELECT * FROM users WHERE id = :id AND is_deleted = 0 AND is_suspended = 0 LIMIT 1");
             $stmt->execute(["id" => $targetUserId]);
             $targetUser = $stmt->fetch(\PDO::FETCH_ASSOC);
 
             if (!$targetUser) {
-                echo json_encode(["success" => false, "message" => "Pengguna tidak ditemukan."]);
+                echo json_encode(["success" => false, "message" => "Pengguna tidak ditemukan atau tidak aktif."]);
                 return;
+            }
+
+            if (PHP_SAPI !== "cli") {
+                session_regenerate_id(true);
             }
 
             // Save original session data if we aren't already impersonating
@@ -1019,9 +1090,30 @@ class AuthController {
             }
             $_SESSION["profile_picture"] = $pp;
 
+            // Rotate JWT & CSRF tokens to bind to the impersonated user_id
+            $jwtToken = \App\Config\JwtHelper::createToken([
+                "user_id" => $targetUser["id"],
+                "name" => $_SESSION["name"],
+                "email" => $targetUser["email"],
+                "role" => $targetUser["role"]
+            ]);
+            $_SESSION["jwt_token"] = $jwtToken;
+            $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+            $isSecure = (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off") || (isset($_SERVER["HTTP_X_FORWARDED_PROTO"]) && $_SERVER["HTTP_X_FORWARDED_PROTO"] === "https");
+            if (PHP_SAPI !== "cli") {
+                setcookie("jwt_token", $jwtToken, [
+                    "expires" => time() + 604800,
+                    "path" => "/",
+                    "domain" => "",
+                    "secure" => $isSecure,
+                    "httponly" => false,
+                    "samesite" => "Lax"
+                ]);
+            }
+
             echo json_encode(["success" => true, "redirect" => "/dashboard"]);
         } catch (\Exception $e) {
-            echo json_encode(["success" => false, "message" => "Terjadi kesalahan: " . $e->getMessage()]);
+            echo json_encode(["success" => false, "message" => "Terjadi kesalahan saat simulasi login."]);
         }
     }
 
@@ -1041,6 +1133,9 @@ class AuthController {
         }
 
         if (isset($_SESSION["original_user_id"])) {
+            if (PHP_SAPI !== "cli") {
+                session_regenerate_id(true);
+            }
             // Restore original session data
             $_SESSION["user_id"] = $_SESSION["original_user_id"];
             $_SESSION["role"]    = $_SESSION["original_role"];
@@ -1058,6 +1153,26 @@ class AuthController {
             unset($_SESSION["original_name"]);
             unset($_SESSION["original_email"]);
             unset($_SESSION["original_profile_picture"]);
+
+            $jwtToken = \App\Config\JwtHelper::createToken([
+                "user_id" => $_SESSION["user_id"],
+                "name" => $_SESSION["name"],
+                "email" => $_SESSION["email"],
+                "role" => $_SESSION["role"]
+            ]);
+            $_SESSION["jwt_token"] = $jwtToken;
+            $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
+            $isSecure = (!empty($_SERVER["HTTPS"]) && $_SERVER["HTTPS"] !== "off") || (isset($_SERVER["HTTP_X_FORWARDED_PROTO"]) && $_SERVER["HTTP_X_FORWARDED_PROTO"] === "https");
+            if (PHP_SAPI !== "cli") {
+                setcookie("jwt_token", $jwtToken, [
+                    "expires" => time() + 604800,
+                    "path" => "/",
+                    "domain" => "",
+                    "secure" => $isSecure,
+                    "httponly" => false,
+                    "samesite" => "Lax"
+                ]);
+            }
 
             header("Location: /superadmin/users");
             exit;
@@ -1086,6 +1201,11 @@ class AuthController {
 
         if (!isset($_SESSION["user_id"])) {
             echo json_encode(["success" => false, "message" => "Akses ditolak. Silakan masuk terlebih dahulu."]);
+            return;
+        }
+
+        if (!verify_csrf_token()) {
+            echo json_encode(["success" => false, "message" => "Token CSRF tidak valid."]);
             return;
         }
 
@@ -1209,6 +1329,9 @@ class AuthController {
                 $stmt->execute([$hashedToken]);
                 $user = $stmt->fetch(\PDO::FETCH_ASSOC);
                 if ($user) {
+                    if (PHP_SAPI !== "cli" && session_status() === PHP_SESSION_ACTIVE) {
+                        session_regenerate_id(true);
+                    }
                     $_SESSION["user_id"] = $user["id"];
                     $_SESSION["role"] = $user["role"];
                     $_SESSION["role_id"] = $user["role_id"] ?? null;

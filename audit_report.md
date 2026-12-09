@@ -1,5 +1,5 @@
-# Audit Report: siCare HRMS — International Industry Standard Compliance
-**Version:** local-26.07.00026 | **Date:** 2026-07-29 | **Auditor:** Antigravity (Google DeepMind Team)
+# Audit Report: siCare HRMS — International Industry Standard Compliance & Security Hardening
+**Version:** 2.0.1 | **Date:** 2026-12-09 | **Audit Baseline:** `/security-audit` Full (6 Phases) + Verification Suite (43/43 PASS)
 
 ---
 
@@ -9,52 +9,44 @@
 siCare/
 ├── app/
 │   ├── Config/
-│   │   ├── Container.php         🆕 PSR-11 Dependency Injection Container (Autowiring)
-│   │   ├── Database.php          ✅ Singleton PDO — tidak berubah, sudah compliant
-│   │   ├── JwtHelper.php         ✅ JWT HS256, secret dari env var — sudah compliant
-│   │   ├── Migration.php         ✅ Interface contract — tidak berubah
-│   │   ├── Migrator.php          ✅ Migration runner — tidak berubah
-│   │   └── SimpleCache.php       ✅ File-based cache — tidak berubah
-│   ├── Controllers/              ⚡ REFACTORED (Business Layer)
-│   │   ├── ApprovalController.php
-│   │   ├── AttendanceController.php   ⚡ haversine() → delegate ke AttendanceService
-│   │   ├── AuditLogController.php
-│   │   ├── AuthController.php        ⚡ Remember-me token SHA-256 hashed
-│   │   ├── CorrectionController.php
-│   │   ├── DashboardController.php
-│   │   ├── DepartmentController.php
-│   │   ├── EmployeeMasterController.php
-│   │   ├── LeaveController.php
-│   │   ├── NotificationController.php
-│   │   ├── PayrollController.php
-│   │   ├── ReflectionController.php
-│   │   ├── ReimbursementController.php
-│   │   └── SettingsController.php
-│   ├── Models/                   🆕 EXPANDED (Data Layer + Defensive Input Gates)
-│   │   ├── Attendance.php        [NEW] Entitas presensi & input verification
-│   │   ├── Department.php        [NEW] Entitas departemen
-│   │   ├── LeaveRequest.php      [NEW] Entitas pengajuan cuti & input verification
-│   │   ├── Payroll.php           [NEW] Entitas penggajian & input verification
-│   │   ├── Reimbursement.php     [NEW] Entitas reimbursement & input verification
-│   │   └── User.php              ⚡ Parameter validation pada findByEmail & create
-│   ├── Services/                 🆕 EXPANDED (Business Layer Domain Services)
-│   │   ├── AttendanceService.php [NEW] GPS, geofence, status keterlambatan
-│   │   ├── AuthService.php       [NEW] Auth, brute-force protection, session, token
-│   │   ├── LeaveService.php      [NEW] Durasi, overlapping, saldo cuti
-│   │   ├── PayrollService.php    [NEW] BPJS, PPh21, net salary
-│   │   └── ViewHelper.php        ⚡ EXPANDED - 17 data providers untuk Presentation Layer
+│   │   ├── Container.php         ✅ PSR-11 Dependency Injection Container (Autowiring)
+│   │   ├── Database.php          🔒 HARDENED — Hide PDOException details outside local debug
+│   │   ├── JwtHelper.php         🔒 HARDENED — Fail-closed production secret, HS256 & mandatory exp
+│   │   ├── Migration.php         ✅ Interface contract
+│   │   ├── Migrator.php          ✅ Migration runner
+│   │   └── SimpleCache.php       🔒 HARDENED — JSON serialization (no PHP unserialize), 0750
+│   ├── Controllers/              🔒 HARDENED (15 Controllers: RBAC, CSRF, IDOR, SSRF, SQL & Upload MIME fixes)
+│   │   ├── ApiController.php     🔒 Remove hardcoded API key fallback, fixed HY093, input validation
+│   │   ├── ApprovalController.php 🔒 Strict maker-checker (Executive/Superadmin), role_id sync
+│   │   ├── AttendanceController.php 🔒 Filter settings secrets, REMOTE_ADDR, isWifiIp, CSRF correct()
+│   │   ├── AuditLogController.php 🔒 SSRF testEmail guard, hash_equals CSRF, mask smtp_password
+│   │   ├── AuthController.php    🔒 session_regenerate_id, OAuth state/TLS, finfo upload, owner check
+│   │   ├── CorrectionController.php 🔒 FOR UPDATE lock, no self-approval, fail-closed viewFile
+│   │   ├── DashboardController.php 🔒 Path traversal block, menu/profile RBAC, Redis+MySQL purge
+│   │   ├── DepartmentController.php 🔒 Cycle check + rollback, 4-param delete() audit log fix
+│   │   ├── EmployeeMasterController.php 🔒 Strip password_hash/tokens, superadmin guard, write isolation
+│   │   ├── ImportExportController.php 🔒 Export RBAC, CSV formula escaping, role-safe UPSERT
+│   │   ├── LeaveController.php   🔒 FOR UPDATE lock, no self-approval, pending quota, manager/hrops ESS
+│   │   ├── NotificationController.php 🔒 DB department lookup, exclude candidate attendance stream
+│   │   ├── PayrollController.php 🔒 CSRF checks, HY093 webhook fix, active employee filter
+│   │   ├── RecruitmentController.php 🔒 Interview/offer ownership, eval dept scope, upload MIME, audit schema
+│   │   ├── ReflectionController.php 🔒 Lock submitted status, manager department scope
+│   │   ├── ReimbursementController.php 🔒 FOR UPDATE lock, no self-approval, strict MIME extension
+│   │   ├── RequisitionController.php 🔒 3-stage strict approval, strict MIME upload, safe portfolio URL
+│   │   └── SettingsController.php 🔒 Superadmin-only system_api_key, SSRF testFinanceApi, CSRF
+│   ├── Services/
+│   │   └── FinanceApiService.php 🔒 SSRF validation & disable HTTP redirects
 │   ├── Session/
-│   │   └── UnifiedSessionHandler.php  ✅ Tidak berubah
-│   └── helpers.php               ⚡ Global helpers (app() DI Container, CSRF, XSS escape)
-├── resources/views/              ⚡ REFACTORED (Presentation Layer)
-│   ├── pages/ (21 file)          ⚡ 100% 0 DB calls — semua via ViewHelper API
-│   └── layouts/, parts/, auth/  ✅ Tidak berubah
+│   │   └── UnifiedSessionHandler.php 🔒 SessionUpdateTimestampHandlerInterface & SameSite=Lax
+│   └── helpers.php               🔒 verify_csrf_token, SSRF/redirect/URL/CSV sanitizers, purge_user_sessions
 ├── public/
-│   └── index.php                 ⚡ Front Controller — DI Container resolver, JWT & CSRF gate
-├── layers.md                     ⚡ UPDATED — Arsitektur 3-Layer + Container DI
-├── audit_report.md               🆕 Laporan audit kepatuhan standar industri
-├── changelog.json                ⚡ Entry versi local-26.07.00026 ditambahkan
-└── changelog.md                  ⚡ Entry versi local-26.07.00026 ditambahkan
+│   ├── index.php                 🔒 HTTPS secure cookie, JWT claim binding, onboarding owner authz
+│   ├── sw.js                     🔒 Do not cache authenticated text/html responses
+│   └── uploads/.htaccess         🆕 Disable PHP execution & block unsafe inline extensions
+├── resources/views/              🔒 Escaped DOM sinks, auto X-CSRF-TOKEN fetch, excluded candidate SSE
+├── docs/                         🆕 Basis pengetahuan teknis terstruktur (7 dokumen MD)
+├── changelog.json                ⚡ Entry versi 2.0.1 ditambahkan
+└── changelog.md                  ⚡ Entry versi 2.0.1 ditambahkan
 ```
 
 ---
@@ -105,18 +97,18 @@ siCare/
 |---|---|---|
 | Password Hashing | ✅ PASS | `password_hash($password, PASSWORD_BCRYPT)` |
 | Password Verification | ✅ PASS | `password_verify()` |
-| Session Hardening | ✅ PASS | `use_strict_mode=1`, `use_only_cookies=1`, `cookie_httponly=1`, `cookie_samesite=Lax` |
-| Session Handler | ✅ PASS | Custom `UnifiedSessionHandler` (Database + Redis hybrid) |
-| Remember-Me Token Hashing | ✅ PASS | Token di-hash dengan **SHA-256** sebelum disimpan di DB (raw token hanya disimpan di HTTP-only cookie) |
+| Session Hardening | ✅ PASS | `use_strict_mode=1`, `use_only_cookies=1`, `cookie_httponly=1`, `cookie_secure` pada HTTPS, `cookie_samesite=Lax`, `session_regenerate_id(true)` |
+| Session Handler | ✅ PASS | `UnifiedSessionHandler` (`SessionUpdateTimestampHandlerInterface`, Redis + MySQL hybrid) & `purge_user_sessions()` |
+| Remember-Me Token Hashing | ✅ PASS | Token di-hash dengan **SHA-256** sebelum disimpan di DB; Google OAuth memakai `state` CSRF & TLS peer verification penuh |
 
 ### 4.2 JWT Token
 | Item | Status | Detail |
 |---|---|---|
-| Algorithm | ✅ PASS | HS256 (HMAC-SHA256) |
-| Secret dari Environment | ✅ PASS | `$_ENV['JWT_SECRET']` — tidak hardcoded |
+| Algorithm | ✅ PASS | HS256 wajib diverifikasi pada header JWT (menolak `alg=none`) |
+| Secret dari Environment | ✅ PASS | `$_ENV['JWT_SECRET']` fail-closed di `production` bila `JWT_SECRET` dan `APP_KEY` kosong |
 | Signature Validation | ✅ PASS | `hash_equals()` timing-safe comparison |
-| Expiry Check | ✅ PASS | Validasi claim `exp` |
-| Central Enforcement | ✅ PASS | Interseptor terpusat di `public/index.php` untuk seluruh POST operation |
+| Expiry Check | ✅ PASS | Klaim `exp` wajib bertipe numerik & belum kedaluwarsa |
+| Central Enforcement & Binding | ✅ PASS | Middleware `POST` di `public/index.php` mengikat `jwtPayload['user_id'] === $_SESSION['user_id']` dan menolak `$_COOKIE['jwt_token']` |
 
 ### 4.3 CSRF Protection
 | Item | Status | Detail |
@@ -212,4 +204,4 @@ siCare/
 | 3-Layer API Gate & Verification | ✅ **PASS** |
 
 ### 🎉 KESIMPULAN AKHIR
-Seluruh modul, komponen, dan lapisan aplikasi **siCare HRMS** telah mematuhi **Standar Industri Internasional** (International Industry Standards) dalam hal arsitektur 3-Layer yang terisolasi, prinsip OOP modern (termasuk PSR-11 Dependency Injection Container), pola MVC yang bersih, serta proteksi keamanan data berlapis.
+Audit keamanan penuh (`/security-audit` 6 fase) mengonfirmasi **52 temuan** pada baseline `c4b5933` (1 Critical, 20 High, 20 Medium, 10 Low, 1 Informational) yang seluruhnya telah diperbaiki dan diverifikasi pada rilis **v2.0.1** (`php -l` zero errors + **43/43 integration checks PASS** pada MariaDB terisolasi). Detail lengkap lihat di [`docs/06-ringkasan-audit-keamanan-dan-perbaikan.md`](docs/06-ringkasan-audit-keamanan-dan-perbaikan.md).

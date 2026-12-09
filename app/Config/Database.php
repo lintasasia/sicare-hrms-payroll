@@ -43,9 +43,14 @@ class Database {
             if ($isAjax) {
                 header('HTTP/1.1 500 Internal Server Error');
                 header('Content-Type: application/json; charset=utf-8');
+                $appEnv = strtolower((string)($_ENV['APP_ENV'] ?? 'production'));
+                $appDebug = strtolower((string)($_ENV['APP_DEBUG'] ?? 'false')) === 'true';
+                $msg = ($appEnv === 'local' && $appDebug)
+                    ? 'Gagal menghubungkan ke database server: ' . $e->getMessage()
+                    : 'Gagal menghubungkan ke database server. Silakan hubungi administrator.';
                 echo json_encode([
                     'success' => false,
-                    'message' => 'Gagal menghubungkan ke database server: ' . $e->getMessage()
+                    'message' => $msg
                 ]);
                 exit;
             }
@@ -73,8 +78,9 @@ class Database {
     private static function renderDatabaseErrorPage($exception) {
         $errorMessage = $exception->getMessage();
         $errorCode = $exception->getCode();
-        $appEnv = $_ENV['APP_ENV'] ?? 'local';
-        $isProduction = (strtolower($appEnv) === 'production');
+        $appEnv = strtolower((string)($_ENV['APP_ENV'] ?? 'production'));
+        $appDebug = strtolower((string)($_ENV['APP_DEBUG'] ?? 'false')) === 'true';
+        $isProduction = !($appEnv === 'local' && $appDebug);
         ?>
         <!DOCTYPE html>
         <html lang="id">
