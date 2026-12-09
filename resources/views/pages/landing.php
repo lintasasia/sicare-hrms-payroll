@@ -7,7 +7,7 @@
                 HRIS & ATS INTEGRATED
             </div>
             <h1 class="text-5xl lg:text-7xl font-headline font-extrabold tracking-tight text-primary leading-[1.1]">
-                Portal Karir & Manajemen Karyawan Kantor
+                Portal Karir & Manajemen Karyawan
             </h1>
             <p class="text-xl text-on-surface-variant max-w-xl leading-relaxed">
                 Satu pintu menuju seluruh ekosistem HR perusahaan. Akses pendaftaran karir, portal karyawan mandiri (ESS), hingga administrasi operasional dalam satu dasbor terintegrasi yang aman.
