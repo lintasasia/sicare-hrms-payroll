@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   deploy:
-    runs-on: [self-hosted, lyra-idh-sgpa1]
+    runs-on: [self-hosted, vps-stg]
     steps:
       - name: Deploy to Staging Server
         run: /opt/actions-runner/deploy-by-repo.sh "${{ github.repository }}" "${{ github.ref_name }}"
