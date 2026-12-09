@@ -1,0 +1,17 @@
+name: Auto Deploy to Staging
+
+on:
+  push:
+    branches:
+      - stg
+
+concurrency:
+  group: deploy-${{ github.repository }}-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, lyra-idh-sgpa1]
+    steps:
+      - name: Deploy to Staging Server
+        run: /opt/actions-runner/deploy-by-repo.sh "${{ github.repository }}" "${{ github.ref_name }}"
