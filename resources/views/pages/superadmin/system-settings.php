@@ -5,7 +5,7 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$apiKey = ViewHelper::getSetting('system_api_key', 'siCare_API_Secret_Key_2026');
+$apiKey = ViewHelper::getSetting('system_api_key', $_ENV['SYSTEM_API_KEY'] ?? '');
 ?>
 
 <!-- Banner Identitas Superadmin God Mode -->
@@ -50,7 +50,7 @@ $apiKey = ViewHelper::getSetting('system_api_key', 'siCare_API_Secret_Key_2026')
         <div class="md:col-span-2 space-y-1.5">
             <label class="block text-xs font-bold text-on-surface">X-API-Key Rahasia (Tersimpan di Sistem)</label>
             <div class="relative">
-                <input type="password" id="systemApiKeyInput" value="<?= htmlspecialchars($apiKey) ?>" readonly class="w-full pl-4 pr-24 py-2.5 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-mono font-bold text-primary focus:outline-none">
+                <input type="password" id="systemApiKeyInput" value="<?= htmlspecialchars($apiKey, ENT_QUOTES, 'UTF-8') ?>" placeholder="Belum dikonfigurasi — klik Generate Key Baru" readonly class="w-full pl-4 pr-24 py-2.5 bg-surface-container-lowest border border-outline-variant/40 rounded-xl text-xs font-mono font-bold text-primary focus:outline-none">
                 <div class="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
                     <button type="button" onclick="toggleApiKeyVisibility()" class="p-1.5 text-on-surface-variant hover:text-primary transition" title="Tampilkan/Sembunyikan Kunci">
                         <span id="apiKeyEyeIcon" class="material-symbols-outlined text-base">visibility</span>

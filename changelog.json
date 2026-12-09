@@ -1,5 +1,31 @@
 [
     {
+        "version": "2.0.1",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-09",
+        "migration_level": "stg -> production",
+        "alias_name": null,
+        "summary": {
+            "security": [
+                "Menutup celah unauthenticated/arbitrary webroot file upload pada AuthController::register(), AuthController::updateCandidateProfile(), RequisitionController::applyJob(), RequisitionController::publish(), RecruitmentController::sendOffer(), RecruitmentController::submitOnboardingWizard(), DashboardController::saveApp(), SettingsController::save(), CorrectionController::submit(), LeaveController::submit(), dan ReimbursementController::submit() dengan validasi finfo MIME + peta ekstensi server-side + public/uploads/.htaccess anti-eksekusi PHP & SVG block.",
+                "Memperketat JwtHelper::getSecret() & validateToken() (fail-closed saat secret kosong di production, wajib alg HS256 & exp numerik), serta mengikat klaim JWT user_id ke $_SESSION['user_id'] dan menolak $_COOKIE['jwt_token'] pada POST di public/index.php.",
+                "Meningkatkan keamanan sesi: mengimplementasikan SessionUpdateTimestampHandlerInterface pada UnifiedSessionHandler, mengaktifkan session.cookie_secure otomatis pada HTTPS, mempertahankan SameSite=Lax, menambahkan session_regenerate_id(true) di alur autentikasi/impersonasi, serta menambahkan purge_user_sessions() (Redis + MySQL + remember_token).",
+                "Menegakkan CSRF verification (hash_equals via verify_csrf_token()) pada endpoint POST kritis (SettingsController, PayrollController, AttendanceController::correct, AuthController::impersonate & recordLoginLocation & POST logout, RequisitionController, AuditLogController) serta injeksi X-CSRF-TOKEN otomatis di window.fetch.",
+                "Menutup celah RBAC & IDOR lintas modul: pembatasan daftar & mutasi EmployeeMasterController (tanpa password_hash/remember_token, proteksi akun superadmin, isolasi write hiring_manager), maker-checker ketat di ApprovalController, approval berjenjang & departemen di RequisitionController, validasi kepemilikan di RecruitmentController/CorrectionController/AuthController::serveInlineDocument()/onboarding download, proteksi export & UPSERT di ImportExportController (dengan CSV formula escaping), dan blokir path traversal di DashboardController::genericPage().",
+                "Menghapus hardcoded biometric API key fallback di ApiController dan system-settings.php, memfilter rahasia global_settings dari JSON AttendanceController::hrLogs()/memberMonthly(), memblokir SSRF & key exfiltration di FinanceApiService/SettingsController::testFinanceApi()/AuditLogController::testEmail(), mengamankan Google OAuth (state CSRF, TLS peer verification, tanpa X-Forwarded-Host spoofing), dan mengamankan open redirect pada AuthController::login().",
+                "Menutup kerentanan Stored/DOM XSS di layouts/app.php (viewAttachmentGlobal, showLeafletMap, SSE toast text), apps/index.php, manager/candidates.php, recruiter/ats.php, manager/requisitions.php, hrops/verifications.php, hrops/payroll.php, admin/departments.php, executive/approvals.php, employee/profile.php, serta menonaktifkan caching text/html di public/sw.js.",
+                "Memblokir seeding akun demo default di database/update_schema.php pada environment production kecuali SEED_DEMO_USERS=true, serta menyembunyikan detail PDOException di App\\Config\\Database."
+            ],
+            "fixed": [
+                "Menyelaraskan akses menu sidebar tanpa mengubah daftar menu di app_sidebar.php: mengizinkan hiring_manager dan hr_ops mengakses /employee/attendance, /employee/leaves (beserta LeaveController::submit()/cancel()), dan /<role>/profile; mendaftarkan rute /superadmin/settings/* dan /superadmin/holidays/*; serta memblokir candidate/apps.",
+                "Memperbaiki error SQLSTATE[HY093] (repeated named placeholders) pada ApiController::syncAttendance() dan PayrollController::receiveFinanceWebhook(), mengganti query ID raw interpolation webhook payroll, dan menyelaraskan kolom audit_logs pada RecruitmentController::approveOnboarding() serta DepartmentController::delete() (4-parameter bind).",
+                "Memperbaiki AttendanceController::clockIn() ($nowMin tidak terdefinisi saat work_min_start_time_enabled=false), menyamakan pengecekan WiFi clockOut() ke isWifiIp(), mengabaikan X-Real-IP yang dapat dipalsukan, memperbaiki deteksi siklus & rollback DepartmentController::save(), memperbaiki perhitungan kuota cuti pending, serta menormalisasi desimal payroll.",
+                "Memperbaiki inisialisasi skema pada DB kosong di database/update_schema.php dan database/migrations/2026_06_16_000008_remove_unused_columns_and_add_is_deleted.php, serta mengganti serialize/unserialize di SimpleCache menjadi JSON."
+            ]
+        }
+    },
+    {
         "version": "local-26.07.00026",
         "edition": "enterprise",
         "repo_type": "mono",

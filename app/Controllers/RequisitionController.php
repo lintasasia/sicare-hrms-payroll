@@ -187,8 +187,12 @@ class RequisitionController {
             $isCOO = (str_contains($userEmail, 'coo') || str_contains($userJob, 'coo') || str_contains($userJob, 'chief operating'));
             $isSuperAdmin = ($role === 'superadmin');
 
-            // Handle approval stages with strict sequential enforcement
+            // Handle approval stages with strict sequential & authority enforcement
             if ($currentStatus === 'pending_dept_clevel') {
+                if (!in_array($role, ['hiring_manager', 'manager', 'executive', 'superadmin'], true)) {
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak pada tahap Level 1.']);
+                    return;
+                }
                 if (($isCEO || $isCFO || $isCOO) && !$isSuperAdmin) {
                     echo json_encode([
                         'success' => false,
@@ -197,12 +201,12 @@ class RequisitionController {
                     return;
                 }
 
-                // Check if C-Level user belongs to the requested department
+                // Check if C-Level / hiring manager user belongs strictly to the requested department
                 $userDeptId = $_SESSION['department_id'] ?? null;
-                if (!$isSuperAdmin && (!empty($userDeptId) && $userDeptId !== $req['department_id'])) {
+                if (!$isSuperAdmin && (empty($userDeptId) || $userDeptId !== $req['department_id'])) {
                     echo json_encode([
                         'success' => false,
-                        'message' => 'Persetujuan Level 1 HANYA dapat dilakukan oleh C-Level dari departemen terkait yang bersangkutan.'
+                        'message' => 'Persetujuan Level 1 HANYA dapat dilakukan oleh pimpinan departemen terkait yang bersangkutan.'
                     ]);
                     return;
                 }
@@ -216,7 +220,7 @@ class RequisitionController {
                         dept_clevel_approved_at = NOW(),
                         dept_clevel_approved_by = :user_id,
                         updated_at = NOW()
-                    WHERE id = :id
+                    WHERE id = :id AND status = 'pending_dept_clevel'
                 ");
                 $stmtUpdate->execute([
                     'new_status' => $newStatus,
@@ -225,36 +229,47 @@ class RequisitionController {
                 ]);
 
             } elseif ($currentStatus === 'pending_cfo_chro') {
-                if ($isCEO && !$isSuperAdmin && empty($approverType)) {
+                if (!$isSuperAdmin && $role !== 'executive') {
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Persetujuan Level 2 hanya dapat dilakukan oleh Eksekutif (CFO/COO) atau Superadmin.']);
+                    return;
+                }
+                if ($isCEO && !$isSuperAdmin) {
                     echo json_encode([
                         'success' => false,
                         'message' => 'Pengajuan masih berada di Level 2 (Pending CFO & COO). CEO baru dapat melakukan approval final setelah tahap CFO & COO disetujui.'
                     ]);
                     return;
                 }
-                $cfoApproved = !empty($req['cfo_approved_at']) || $approverType === 'cfo';
-                $cooApproved = !empty($req['chro_approved_at']) || $approverType === 'coo';
-                $stageName = $approverType ?: 'cfo_chro';
+                if (!$isSuperAdmin && !($isCFO || $isCOO)) {
+                    echo json_encode([
+                        'success' => false,
+                        'message' => 'Persetujuan Level 2 hanya dapat dilakukan oleh CFO atau COO.'
+                    ]);
+                    return;
+                }
+                $cfoApproved = !empty($req['cfo_approved_at']);
+                $cooApproved = !empty($req['chro_approved_at']);
+                $stageName = $isCFO ? 'cfo' : ($isCOO ? 'coo' : ($approverType ?: 'cfo_chro'));
 
                 $cfoTime = $req['cfo_approved_at'];
                 $cfoBy = $req['cfo_approved_by'];
                 $cooTime = $req['chro_approved_at'];
                 $cooBy = $req['chro_approved_by'];
 
-                if ($approverType === 'cfo' || (empty($approverType) && empty($cfoTime))) {
+                if ($isCFO || ($isSuperAdmin && ($approverType === 'cfo' || empty($approverType)))) {
                     $cfoTime = date('Y-m-d H:i:s');
                     $cfoBy = $userId;
                     $cfoApproved = true;
                 }
                 
-                if ($approverType === 'coo' || (empty($approverType) && !empty($cfoTime) && empty($cooTime))) {
+                if ($isCOO || ($isSuperAdmin && ($approverType === 'coo' || empty($approverType)))) {
                     $cooTime = date('Y-m-d H:i:s');
                     $cooBy = $userId;
                     $cooApproved = true;
                 }
 
                 // If superadmin or direct approve with no specific type, approve both
-                if ($role === 'superadmin' && empty($approverType)) {
+                if ($isSuperAdmin && empty($approverType)) {
                     $cfoTime = date('Y-m-d H:i:s');
                     $cfoBy = $userId;
                     $cooTime = date('Y-m-d H:i:s');
@@ -275,7 +290,7 @@ class RequisitionController {
                         chro_approved_at = :coo_at,
                         chro_approved_by = :coo_by,
                         updated_at = NOW()
-                    WHERE id = :id
+                    WHERE id = :id AND status = 'pending_cfo_chro'
                 ");
                 $stmtUpdate->execute([
                     'new_status' => $newStatus,
@@ -287,6 +302,10 @@ class RequisitionController {
                 ]);
 
             } elseif ($currentStatus === 'pending_ceo') {
+                if (!$isSuperAdmin && (!$isCEO || $role !== 'executive')) {
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak: Persetujuan Final Level 3 hanya dapat dilakukan oleh CEO atau Superadmin.']);
+                    return;
+                }
                 $newStatus = 'approved';
                 $stageName = 'ceo';
 
@@ -296,7 +315,7 @@ class RequisitionController {
                         ceo_approved_at = NOW(),
                         ceo_approved_by = :user_id,
                         updated_at = NOW()
-                    WHERE id = :id
+                    WHERE id = :id AND status = 'pending_ceo'
                 ");
                 $stmtUpdate->execute([
                     'new_status' => $newStatus,
@@ -489,6 +508,11 @@ class RequisitionController {
         $customColor = trim($_POST['card_color'] ?? '');
         $customLogoUrl = trim($_POST['logo_url'] ?? '');
 
+        if (!empty($customLogoUrl) && !is_safe_url($customLogoUrl, true)) {
+            echo json_encode(['success' => false, 'message' => 'URL Logo tidak valid.']);
+            return;
+        }
+
         // Handle logo file upload
         if (isset($_FILES['logo_file']) && $_FILES['logo_file']['error'] === UPLOAD_ERR_OK) {
             $file = $_FILES['logo_file'];
@@ -497,18 +521,25 @@ class RequisitionController {
                 $mimeType = finfo_file($finfo, $file['tmp_name']);
                 finfo_close($finfo);
                 
-                $allowedMimes = ['image/png', 'image/jpeg', 'image/gif', 'image/svg+xml', 'image/webp'];
-                if (in_array($mimeType, $allowedMimes)) {
+                $logoExtMap = [
+                    'image/png' => 'png',
+                    'image/jpeg' => 'jpg',
+                    'image/gif' => 'gif',
+                    'image/webp' => 'webp',
+                ];
+                if (isset($logoExtMap[$mimeType])) {
                     $uploadDir = __DIR__ . '/../../public/uploads/logos/';
                     if (!file_exists($uploadDir)) {
                         mkdir($uploadDir, 0755, true);
                     }
-                    $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-                    if (empty($ext)) $ext = 'png';
-                    $filename = 'logo_req_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
+                    $ext = $logoExtMap[$mimeType];
+                    $filename = 'logo_req_' . bin2hex(random_bytes(8)) . '.' . $ext;
                     if (move_uploaded_file($file['tmp_name'], $uploadDir . $filename)) {
                         $customLogoUrl = '/uploads/logos/' . $filename;
                     }
+                } else {
+                    echo json_encode(['success' => false, 'message' => 'Format file logo tidak didukung. Gunakan PNG, JPG, GIF, atau WebP.']);
+                    return;
                 }
             }
         }
@@ -610,16 +641,10 @@ class RequisitionController {
     }
 
     public function unpublishJob() {
-        if (session_status() === PHP_SESSION_NONE) session_start();
+        $role = $this->checkAuth(['superadmin', 'recruiter', 'hr_ops', 'executive'], true);
         header('Content-Type: application/json');
 
         $userId = $_SESSION['user_id'] ?? null;
-        $role = $_SESSION['role'] ?? '';
-
-        if (!$userId || !in_array($role, ['superadmin', 'recruiter', 'hr_ops', 'c_level'])) {
-            echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
-            return;
-        }
 
         $reqId = trim($_POST['requisition_id'] ?? '');
         if (empty($reqId)) {
@@ -680,6 +705,28 @@ class RequisitionController {
             return;
         }
 
+        if (!empty($candidateId) && !verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid atau kedaluwarsa. Silakan muat ulang halaman.']);
+            return;
+        }
+        if (!empty($portfolioUrl) && !is_safe_url($portfolioUrl, false)) {
+            echo json_encode(['success' => false, 'message' => 'Format URL portofolio harus diawali http:// atau https://.']);
+            return;
+        }
+
+        try {
+            $dbCheckReq = $this->getDb();
+            $stmtReqPub = $dbCheckReq->prepare("SELECT status FROM job_requisitions WHERE id = :id LIMIT 1");
+            $stmtReqPub->execute(['id' => $reqId]);
+            if ($stmtReqPub->fetchColumn() !== 'published') {
+                echo json_encode(['success' => false, 'message' => 'Lowongan ini tidak sedang dibuka untuk lamaran.']);
+                return;
+            }
+        } catch (\Exception $e) {
+            echo json_encode(['success' => false, 'message' => 'Gagal memvalidasi lowongan.']);
+            return;
+        }
+
         $resumePath = null;
         $uploadedResume = null;
         if (isset($_FILES['resume_file']) && $_FILES['resume_file']['error'] === UPLOAD_ERR_OK) {
@@ -693,13 +740,24 @@ class RequisitionController {
                 echo json_encode(['success' => false, 'message' => 'Ukuran file CV/Resume maksimal 10MB.']);
                 return;
             }
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            $realMime = finfo_file($finfo, $uploadedResume['tmp_name']);
+            finfo_close($finfo);
+            $resumeMimeMap = [
+                'application/pdf' => 'pdf',
+                'application/msword' => 'doc',
+                'application/vnd.openxmlformats-officedocument.wordprocessingml.document' => 'docx',
+            ];
+            if (!isset($resumeMimeMap[$realMime])) {
+                echo json_encode(['success' => false, 'message' => 'Format file CV tidak valid. Hanya PDF, DOC, atau DOCX yang diperbolehkan.']);
+                return;
+            }
             $uploadDir = __DIR__ . '/../../public/uploads/resumes/';
             if (!file_exists($uploadDir)) {
                 mkdir($uploadDir, 0755, true);
             }
-            $ext = pathinfo($uploadedResume['name'], PATHINFO_EXTENSION);
-            if (empty($ext)) $ext = 'pdf';
-            $filename = 'cv_' . time() . '_' . mt_rand(1000, 9999) . '.' . $ext;
+            $ext = $resumeMimeMap[$realMime];
+            $filename = 'cv_' . bin2hex(random_bytes(8)) . '.' . $ext;
             if (move_uploaded_file($uploadedResume['tmp_name'], $uploadDir . $filename)) {
                 $resumePath = '/uploads/resumes/' . $filename;
             }
@@ -757,16 +815,10 @@ class RequisitionController {
     }
 
     public function updateApplicationStatus() {
-        if (session_status() === PHP_SESSION_NONE) session_start();
+        $role = $this->checkAuth(['superadmin', 'recruiter', 'hr_ops', 'executive'], true);
         header('Content-Type: application/json');
 
         $userId = $_SESSION['user_id'] ?? null;
-        $role = $_SESSION['role'] ?? '';
-
-        if (!$userId || !in_array($role, ['superadmin', 'recruiter', 'hr_ops', 'c_level'])) {
-            echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
-            return;
-        }
 
         $appId = trim($_POST['application_id'] ?? '');
         $status = trim($_POST['status'] ?? '');
@@ -829,10 +881,11 @@ class RequisitionController {
             $stmtDel = $db->prepare("DELETE FROM job_applications WHERE id = :id");
             $stmtDel->execute(['id' => $appId]);
 
-            // Clean up file if present
+            // Clean up file safely within uploads directory
             if (!empty($resume)) {
-                $filePath = __DIR__ . '/../../public' . $resume;
-                if (file_exists($filePath)) {
+                $uploadsBase = realpath(__DIR__ . '/../../public/uploads');
+                $filePath = realpath(__DIR__ . '/../../public/' . ltrim((string)$resume, '/'));
+                if ($uploadsBase && $filePath && strpos($filePath, $uploadsBase . DIRECTORY_SEPARATOR) === 0 && is_file($filePath)) {
                     @unlink($filePath);
                 }
             }

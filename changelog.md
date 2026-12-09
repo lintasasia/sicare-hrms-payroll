@@ -4,6 +4,24 @@ All public releases of the siCare HRMS Payroll system are listed here.
 
 ---
 
+## Version 2.0.1 (Enterprise) - Mono
+*Compiled Date: 2026-12-09 | Migration: stg -> production*
+
+### Security
+- Menutup celah unauthenticated/arbitrary webroot file upload (`AuthController`, `RequisitionController`, `RecruitmentController`, `DashboardController`, `SettingsController`, `CorrectionController`, `LeaveController`, `ReimbursementController`) dengan validasi `finfo` MIME, peta ekstensi server-side, pemblokiran SVG logo, serta `public/uploads/.htaccess` (`php_flag engine off`).
+- Memperketat `JwtHelper` (fail-closed di `production`, wajib `alg=HS256` & `exp`), mengikat JWT `user_id` ke `$_SESSION['user_id']`, dan menolak cookie JWT pada middleware `POST` di `public/index.php`.
+- Menguatkan sesi pada `UnifiedSessionHandler` (`SessionUpdateTimestampHandlerInterface`), `cookie_secure` otomatis pada HTTPS, `SameSite=Lax`, `session_regenerate_id(true)`, dan `purge_user_sessions()` (Redis + MySQL + `remember_token`).
+- Menegakkan `verify_csrf_token()` (`hash_equals`) pada seluruh endpoint POST sensitif serta injeksi `X-CSRF-TOKEN` otomatis di global `window.fetch` (`layouts/app.php`).
+- Menutup celah RBAC, IDOR, path traversal, privilege escalation, SSRF, SQL `PDOException` leak, CSV formula injection, DOM XSS di 10+ halaman view, serta menghentikan caching `text/html` di `public/sw.js`.
+- Memblokir demo user seeding di mode `production` (`database/update_schema.php`).
+
+### Fixed
+- Menyelaraskan akses menu sidebar tanpa menambah/mengurangi menu: akses `employee/attendance`, `employee/leaves`, dan `/<role>/profile` bagi `hiring_manager`/`hr_ops`/role internal, penambahan route `/superadmin/settings/*` & `/superadmin/holidays/*`, dan penolakan `candidate/apps`.
+- Memperbaiki placeholder PDO berulang (`HY093`) di `ApiController::syncAttendance()` dan `PayrollController::receiveFinanceWebhook()`, query ID payroll webhook, kolom `audit_logs` di `RecruitmentController::approveOnboarding()`, serta jumlah parameter di `DepartmentController::delete()`.
+- Memperbaiki bug `$nowMin`, WiFi check `clockOut()`, anti-spoofing `REMOTE_ADDR`, cycle check + rollback `DepartmentController::save()`, kuota cuti `pending`, normalisasi desimal payroll, migrasi DB kosong, dan konversi `SimpleCache` dari PHP serialize ke JSON.
+
+---
+
 ## Version local-26.07.00026 (Enterprise) - Mono
 *Compiled Date: 2026-07-29 | Migration: dev -> stg | Alias: Architecture Refactor: 3-Layer Compliance*
 

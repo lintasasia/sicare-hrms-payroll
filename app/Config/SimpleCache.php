@@ -9,7 +9,7 @@ class SimpleCache {
     private function __construct() {
         $this->cacheDir = __DIR__ . '/../../storage/framework/cache';
         if (!is_dir($this->cacheDir)) {
-            @mkdir($this->cacheDir, 0777, true);
+            @mkdir($this->cacheDir, 0750, true);
         }
     }
 
@@ -42,8 +42,8 @@ class SimpleCache {
             return $default;
         }
 
-        $cached = @unserialize($data);
-        if (!$cached || !is_array($cached) || !isset($cached['expire']) || !isset($cached['value'])) {
+        $cached = json_decode($data, true);
+        if (!is_array($cached) || !isset($cached['expire']) || !array_key_exists('value', $cached)) {
             $this->delete($key);
             return $default;
         }
@@ -72,7 +72,7 @@ class SimpleCache {
             'value' => $value,
             'expire' => $expire
         ];
-        $serialized = @serialize($cached);
+        $serialized = json_encode($cached);
         if ($serialized === false) {
             return false;
         }
@@ -112,8 +112,8 @@ class SimpleCache {
             } else {
                 $data = @file_get_contents($file);
                 if ($data !== false) {
-                    $cached = @unserialize($data);
-                    if ($cached && is_array($cached) && isset($cached['key'])) {
+                    $cached = json_decode($data, true);
+                    if (is_array($cached) && isset($cached['key'])) {
                         if (str_starts_with($cached['key'], $prefix)) {
                             @unlink($file);
                         }

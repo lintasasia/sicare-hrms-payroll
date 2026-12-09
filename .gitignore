@@ -67,6 +67,7 @@ storage/secured_storage/*
 # User uploads & documents
 /public/uploads/*
 !/public/uploads/.gitkeep
+!/public/uploads/.htaccess
 
 # ACME Challenge tokens
 /public/.well-known/acme-challenge/*

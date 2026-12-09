@@ -303,10 +303,10 @@
                             '<!-- Controls -->' +
                             '<div class="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0 ml-2">' +
                                 (node.level < 10 
-                                    ? '<button onclick="window.startAddChildDept(\'' + node.id + '\', \'' + escHtml(node.name) + '\', ' + node.level + ')" class="p-1 hover:bg-primary/10 text-primary hover:text-primary rounded" title="Tambah Sub-divisi"><span class="material-symbols-outlined text-[16px] font-bold">add_box</span></button>'
+                                    ? '<button data-id="' + escHtml(node.id) + '" data-name="' + escHtml(node.name) + '" data-level="' + parseInt(node.level, 10) + '" onclick="window.startAddChildDept(this.dataset.id, this.dataset.name, Number(this.dataset.level))" class="p-1 hover:bg-primary/10 text-primary hover:text-primary rounded" title="Tambah Sub-divisi"><span class="material-symbols-outlined text-[16px] font-bold">add_box</span></button>'
                                     : '') +
-                                '<button onclick="window.startEditDept(\'' + node.id + '\')" class="p-1 hover:bg-blue-50 text-blue-600 hover:text-blue-700 rounded" title="Edit Departemen"><span class="material-symbols-outlined text-[16px] font-bold">edit</span></button>' +
-                                '<button onclick="window.deleteDept(\'' + node.id + '\', \'' + escHtml(node.name) + '\')" class="p-1 hover:bg-red-50 text-red-600 hover:text-red-700 rounded" title="Hapus"><span class="material-symbols-outlined text-[16px] font-bold">delete</span></button>' +
+                                '<button data-id="' + escHtml(node.id) + '" onclick="window.startEditDept(this.dataset.id)" class="p-1 hover:bg-blue-50 text-blue-600 hover:text-blue-700 rounded" title="Edit Departemen"><span class="material-symbols-outlined text-[16px] font-bold">edit</span></button>' +
+                                '<button data-id="' + escHtml(node.id) + '" data-name="' + escHtml(node.name) + '" onclick="window.deleteDept(this.dataset.id, this.dataset.name)" class="p-1 hover:bg-red-50 text-red-600 hover:text-red-700 rounded" title="Hapus"><span class="material-symbols-outlined text-[16px] font-bold">delete</span></button>' +
                             '</div>' +
                         '</div>';
 

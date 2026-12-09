@@ -662,9 +662,14 @@ $pendingRequests = ViewHelper::getEmployeeCorrectionRequests($_SESSION['user_id'
             return;
         }
 
-        // Show uploaded file name in drag zone
+        // Show uploaded file name in drag zone safely
         const dropZoneText = document.getElementById('dropZoneText');
-        dropZoneText.innerHTML = `<span class="text-primary font-bold">Terpilih:</span> ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+        dropZoneText.textContent = '';
+        const lblSpan = document.createElement('span');
+        lblSpan.className = 'text-primary font-bold';
+        lblSpan.textContent = 'Terpilih: ';
+        dropZoneText.appendChild(lblSpan);
+        dropZoneText.appendChild(document.createTextNode(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`));
     }
 
     window.resetDropZone = function resetDropZone() {

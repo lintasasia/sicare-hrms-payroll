@@ -1,6 +1,7 @@
 # siCare — Sistem Informasi Manajemen Karyawan & Payroll (HRMS)
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-2.0.1-indigo" alt="Version 2.0.1">
   <img src="https://img.shields.io/badge/Platform-Web-blue" alt="Platform Web">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/Lintas%20Asia-Ecosystem-orange" alt="Lintas Asia Ecosystem">
@@ -81,6 +82,13 @@ php database/update_schema.php
 ```bash
 php -S 0.0.0.0:8000 -t public
 ```
+
+---
+
+## Dokumentasi Teknis & Rilis Keamanan (`v2.0.1`)
+
+- Rincian arsitektur, RBAC & menu, integrasi API/Finance ERP, skema database, dan ringkasan audit keamanan tersedia di [`docs/README.md`](docs/README.md).
+- Riwayat perubahan rilis tercatat di [`changelog.json`](changelog.json) dan [`changelog.md`](changelog.md), sedangkan ringkasan kepatuhan & hardening tersedia di [`audit_report.md`](audit_report.md) serta [`docs/06-ringkasan-audit-keamanan-dan-perbaikan.md`](docs/06-ringkasan-audit-keamanan-dan-perbaikan.md).
 
 ---
 
