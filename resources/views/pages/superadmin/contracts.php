@@ -34,6 +34,12 @@ $defaultTitle = 'Template Kontrak Kerja PT. LINTAS ASIA TEKNOLOGI';
             <span class="bg-primary/5 text-primary text-xs font-extrabold px-3.5 py-2 rounded-xl border border-primary/10 flex items-center gap-1.5 shadow-2xs">
                 <span class="material-symbols-outlined text-[15px]">shield_person</span> Otoritas Super Admin
             </span>
+            <button type="button" onclick="toggleTemplateEditor()" class="inline-flex items-center gap-1.5 bg-primary hover:bg-primary/90 text-white font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[15px]">edit_document</span> Kelola Template &amp; Poin Dinamis
+            </button>
+            <button type="button" onclick="regenerateMasterPdfs()" class="inline-flex items-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-[15px]">autorenew</span> Generate Ulang PDF Master
+            </button>
             <a href="<?= htmlspecialchars($templateContract) ?>" download target="_blank" class="inline-flex items-center gap-1.5 bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 font-bold text-xs px-3.5 py-2 rounded-xl shadow-xs transition-all">
                 <span class="material-symbols-outlined text-[15px] text-red-600">file_download</span> Unduh Template Kontrak
             </a>
@@ -61,6 +67,119 @@ $defaultTitle = 'Template Kontrak Kerja PT. LINTAS ASIA TEKNOLOGI';
                 <span class="text-[9px] uppercase font-bold text-blue-200 tracking-wider block">Domisili Yurisdiksi Hukum</span>
                 <span class="text-xs font-bold text-white block mt-0.5">Pengadilan Negeri Mojokerto</span>
             </div>
+        </div>
+    </div>
+
+    <!-- Dynamic Template & Clause Editor Panel (HR / Admin / Superadmin) -->
+    <div id="templateEditorPanel" class="hidden bg-surface-container-lowest rounded-2xl border border-primary/20 shadow-sm p-5 space-y-5">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-outline-variant/15 pb-3">
+            <div>
+                <h2 class="text-base font-extrabold text-primary flex items-center gap-2">
+                    <span class="material-symbols-outlined text-lg">tune</span>
+                    Editor Template &amp; Poin Pasal Dinamis (Web → PDF)
+                </h2>
+                <p class="text-xs text-on-surface-variant">Ubah struktur, pembuka, penutup, dan poin-poin pasal. Menyimpan perubahan akan otomatis memperbarui file PDF master.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <select id="editorTemplateSelect" onchange="selectEditorTemplate(this.value)" class="px-3 py-2 text-xs font-bold border border-outline-variant/30 rounded-xl bg-surface"></select>
+                <button type="button" onclick="newEditorTemplate()" class="px-3 py-2 text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-xl hover:bg-emerald-100 cursor-pointer">+ Template Baru</button>
+            </div>
+        </div>
+
+        <div id="placeholderChips" class="flex flex-wrap gap-1.5 items-center text-[10px]">
+            <span class="font-bold text-on-surface-variant mr-1">Placeholder (klik untuk salin):</span>
+        </div>
+
+        <form id="templateMetaForm" onsubmit="saveTemplateMeta(event)" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+            <input type="hidden" id="tpl_id" name="id" />
+            <div>
+                <label class="block font-bold text-on-surface-variant mb-1">Nama Template</label>
+                <input type="text" id="tpl_name" name="name" required class="w-full px-3 py-2 border border-outline-variant/30 rounded-xl bg-surface font-semibold" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label class="block font-bold text-on-surface-variant mb-1">Kategori</label>
+                    <select id="tpl_category" name="doc_category" class="w-full px-3 py-2 border border-outline-variant/30 rounded-xl bg-surface font-semibold">
+                        <option value="contract">Kontrak Kerja</option>
+                        <option value="mou">MOU Penawaran</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-on-surface-variant mb-1">Prefix Penomoran</label>
+                    <input type="text" id="tpl_prefix" name="numbering_prefix" class="w-full px-3 py-2 border border-outline-variant/30 rounded-xl bg-surface font-mono" />
+                </div>
+            </div>
+            <div class="md:col-span-2">
+                <label class="block font-bold text-on-surface-variant mb-1">Judul Dokumen (Header PDF)</label>
+                <input type="text" id="tpl_header" name="header_title" required class="w-full px-3 py-2 border border-outline-variant/30 rounded-xl bg-surface font-bold" />
+            </div>
+            <div>
+                <label class="block font-bold text-on-surface-variant mb-1">Paragraf Pembuka</label>
+                <textarea id="tpl_opening" name="opening_text" rows="3" required class="w-full px-3 py-2 border border-outline-variant/30 rounded-xl bg-surface"></textarea>
+            </div>
+            <div>
+                <label class="block font-bold text-on-surface-variant mb-1">Paragraf Penutup</label>
+                <textarea id="tpl_closing" name="closing_text" rows="3" required class="w-full px-3 py-2 border border-outline-variant/30 rounded-xl bg-surface"></textarea>
+            </div>
+            <div class="md:col-span-2 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-4">
+                    <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                        <input type="checkbox" id="tpl_default" name="is_default_master" value="1" class="rounded text-primary" />
+                        Jadikan Master Default (contract_template / mou_template)
+                    </label>
+                    <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                        <input type="checkbox" id="tpl_active" name="is_active" value="1" checked class="rounded text-primary" />
+                        Aktif untuk Rekruter
+                    </label>
+                </div>
+                <button type="submit" class="px-4 py-2 bg-primary hover:bg-primary/90 text-white font-bold rounded-xl text-xs cursor-pointer">
+                    Simpan Template &amp; Update PDF
+                </button>
+            </div>
+        </form>
+
+        <!-- Clauses List -->
+        <div id="clausesSection" class="border-t border-outline-variant/15 pt-4 space-y-3">
+            <div class="flex items-center justify-between">
+                <h3 class="text-xs font-extrabold uppercase tracking-wider text-on-surface">Daftar Poin / Pasal Dinamis</h3>
+                <button type="button" onclick="openClauseForm()" class="px-3 py-1.5 bg-primary/10 text-primary hover:bg-primary/20 font-bold rounded-lg text-xs cursor-pointer">+ Tambah Pasal</button>
+            </div>
+            <div id="clausesList" class="space-y-2"></div>
+
+            <form id="clauseEditorForm" onsubmit="saveClause(event)" class="hidden bg-surface p-4 rounded-xl border border-primary/20 space-y-3 text-xs">
+                <input type="hidden" id="cl_id" name="id" />
+                <input type="hidden" id="cl_template_id" name="template_id" />
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                    <div>
+                        <label class="block font-bold text-on-surface-variant mb-1">Urutan Pasal</label>
+                        <input type="number" id="cl_order" name="clause_order" min="1" value="1" required class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-white" />
+                    </div>
+                    <div class="md:col-span-3">
+                        <label class="block font-bold text-on-surface-variant mb-1">Judul Pasal</label>
+                        <input type="text" id="cl_title" name="title" required class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-white font-semibold" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-bold text-on-surface-variant mb-1">Isi Pasal (mendukung placeholder {{...}})</label>
+                    <textarea id="cl_body" name="body" rows="3" required class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-white"></textarea>
+                </div>
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-4">
+                        <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                            <input type="checkbox" id="cl_required" name="is_required" value="1" checked class="rounded text-primary" />
+                            Wajib (selalu tampil)
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                            <input type="checkbox" id="cl_active" name="is_active" value="1" checked class="rounded text-primary" />
+                            Aktif
+                        </label>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="document.getElementById('clauseEditorForm').classList.add('hidden')" class="px-3 py-1.5 rounded-lg bg-gray-100 font-bold cursor-pointer">Batal</button>
+                        <button type="submit" class="px-4 py-1.5 rounded-lg bg-primary text-white font-bold cursor-pointer">Simpan Pasal</button>
+                    </div>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -221,8 +340,9 @@ function setPreviewDocument(url, title, badge) {
     const extLink = document.getElementById('previewExternalLink');
     const dlLink = document.getElementById('previewDownloadLink');
 
-    // Update Frame Source
-    frame.src = url + '#toolbar=1&view=FitH';
+    // Update Frame Source with cache buster
+    const sep = url.includes('?') ? '&' : '?';
+    frame.src = url + sep + 'v=' + Date.now() + '#toolbar=1&view=FitH';
     
     // Update Meta
     titleEl.textContent = title;
@@ -235,5 +355,223 @@ function setPreviewDocument(url, title, badge) {
     if (window.innerWidth < 1024) {
         frame.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+}
+
+let legalTemplatesCache = [];
+let currentEditorTplId = '';
+const csrfTokenContracts = '<?= csrf_token() ?>';
+
+function toggleTemplateEditor() {
+    const panel = document.getElementById('templateEditorPanel');
+    panel.classList.toggle('hidden');
+    if (!panel.classList.contains('hidden') && legalTemplatesCache.length === 0) {
+        loadLegalTemplates();
+    }
+}
+
+function loadLegalTemplates(selectId = '') {
+    fetch('/superadmin/contracts/templates')
+        .then(r => r.json())
+        .then(res => {
+            if (!res.success) return;
+            legalTemplatesCache = res.templates || [];
+            renderPlaceholderChips(res.placeholders || {});
+            const sel = document.getElementById('editorTemplateSelect');
+            sel.innerHTML = '';
+            legalTemplatesCache.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.id;
+                opt.textContent = `${t.name} [${t.doc_category.toUpperCase()}]`;
+                sel.appendChild(opt);
+            });
+            const targetId = selectId || currentEditorTplId || (legalTemplatesCache[0]?.id || '');
+            if (targetId) {
+                sel.value = targetId;
+                selectEditorTemplate(targetId);
+            }
+        });
+}
+
+function renderPlaceholderChips(placeholders) {
+    const box = document.getElementById('placeholderChips');
+    box.innerHTML = '<span class="font-bold text-on-surface-variant mr-1">Placeholder (klik salin):</span>';
+    Object.keys(placeholders).forEach(ph => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'px-2 py-0.5 bg-primary/5 hover:bg-primary/15 text-primary border border-primary/20 rounded font-mono cursor-pointer';
+        btn.title = placeholders[ph];
+        btn.textContent = ph;
+        btn.onclick = () => {
+            navigator.clipboard?.writeText(ph);
+            Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `Disalin: ${ph}`, showConfirmButton: false, timer: 1200 });
+        };
+        box.appendChild(btn);
+    });
+}
+
+function selectEditorTemplate(tplId) {
+    currentEditorTplId = tplId;
+    const tpl = legalTemplatesCache.find(t => t.id === tplId);
+    if (!tpl) return;
+    document.getElementById('tpl_id').value = tpl.id;
+    document.getElementById('tpl_name').value = tpl.name || '';
+    document.getElementById('tpl_category').value = tpl.doc_category || 'contract';
+    document.getElementById('tpl_prefix').value = tpl.numbering_prefix || '';
+    document.getElementById('tpl_header').value = tpl.header_title || '';
+    document.getElementById('tpl_opening').value = tpl.opening_text || '';
+    document.getElementById('tpl_closing').value = tpl.closing_text || '';
+    document.getElementById('tpl_default').checked = Number(tpl.is_default_master) === 1;
+    document.getElementById('tpl_active').checked = Number(tpl.is_active) === 1;
+    document.getElementById('clausesSection').classList.remove('hidden');
+    renderClausesList(tpl.clauses || []);
+}
+
+function newEditorTemplate() {
+    currentEditorTplId = '';
+    document.getElementById('tpl_id').value = '';
+    document.getElementById('tpl_name').value = '';
+    document.getElementById('tpl_category').value = 'contract';
+    document.getElementById('tpl_prefix').value = 'LAT/EmploymentAgreement';
+    document.getElementById('tpl_header').value = '';
+    document.getElementById('tpl_opening').value = '';
+    document.getElementById('tpl_closing').value = '';
+    document.getElementById('tpl_default').checked = false;
+    document.getElementById('tpl_active').checked = true;
+    document.getElementById('clausesSection').classList.add('hidden');
+}
+
+function renderClausesList(clauses) {
+    const list = document.getElementById('clausesList');
+    if (!clauses.length) {
+        list.innerHTML = '<p class="text-xs text-gray-400 italic">Belum ada pasal pada template ini.</p>';
+        return;
+    }
+    list.innerHTML = '';
+    clauses.forEach(cl => {
+        const div = document.createElement('div');
+        div.className = 'p-3 rounded-xl border border-outline-variant/20 bg-surface flex items-start justify-between gap-3 text-xs';
+        div.innerHTML = `
+            <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span class="px-2 py-0.5 rounded bg-primary/10 text-primary font-bold text-[10px]">Pasal ${Number(cl.clause_order)}</span>
+                    <span class="font-bold text-on-surface">${escapeHtmlLegal(cl.title)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${Number(cl.is_required) === 1 ? 'bg-blue-50 text-blue-700' : 'bg-amber-50 text-amber-700'}">${Number(cl.is_required) === 1 ? 'WAJIB' : 'OPSIONAL'}</span>
+                    ${Number(cl.is_active) === 0 ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-gray-100 text-gray-500">NONAKTIF</span>' : ''}
+                </div>
+                <p class="text-[11px] text-on-surface-variant whitespace-pre-line">${escapeHtmlLegal(cl.body)}</p>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+                <button type="button" class="px-2.5 py-1 rounded-lg bg-white border border-gray-200 hover:bg-gray-50 font-bold text-[11px] cursor-pointer" onclick="editClause('${cl.id}')">Edit</button>
+                <button type="button" class="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 font-bold text-[11px] cursor-pointer" onclick="deleteClause('${cl.id}')">Hapus</button>
+            </div>
+        `;
+        list.appendChild(div);
+    });
+}
+
+function escapeHtmlLegal(str) {
+    return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+}
+
+function openClauseForm(clause = null) {
+    const form = document.getElementById('clauseEditorForm');
+    form.classList.remove('hidden');
+    document.getElementById('cl_template_id').value = currentEditorTplId;
+    document.getElementById('cl_id').value = clause ? clause.id : '';
+    document.getElementById('cl_order').value = clause ? clause.clause_order : ((legalTemplatesCache.find(t => t.id === currentEditorTplId)?.clauses?.length || 0) + 1);
+    document.getElementById('cl_title').value = clause ? clause.title : '';
+    document.getElementById('cl_body').value = clause ? clause.body : '';
+    document.getElementById('cl_required').checked = clause ? Number(clause.is_required) === 1 : true;
+    document.getElementById('cl_active').checked = clause ? Number(clause.is_active) === 1 : true;
+}
+
+function editClause(clauseId) {
+    const tpl = legalTemplatesCache.find(t => t.id === currentEditorTplId);
+    const cl = tpl?.clauses?.find(c => c.id === clauseId);
+    if (cl) openClauseForm(cl);
+}
+
+function saveTemplateMeta(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    fd.set('csrf_token', csrfTokenContracts);
+    if (!document.getElementById('tpl_default').checked) fd.set('is_default_master', '0');
+    if (!document.getElementById('tpl_active').checked) fd.set('is_active', '0');
+
+    fetch('/superadmin/contracts/template/save', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.success) {
+                Swal.fire('Berhasil', res.message, 'success');
+                loadLegalTemplates(res.id);
+                refreshCurrentPreview();
+            } else {
+                Swal.fire('Gagal', res.message, 'error');
+            }
+        });
+}
+
+function saveClause(e) {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    fd.set('csrf_token', csrfTokenContracts);
+    if (!document.getElementById('cl_required').checked) fd.set('is_required', '0');
+    if (!document.getElementById('cl_active').checked) fd.set('is_active', '0');
+
+    fetch('/superadmin/contracts/clause/save', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.success) {
+                document.getElementById('clauseEditorForm').classList.add('hidden');
+                Swal.fire('Berhasil', res.message, 'success');
+                loadLegalTemplates(currentEditorTplId);
+                refreshCurrentPreview();
+            } else {
+                Swal.fire('Gagal', res.message, 'error');
+            }
+        });
+}
+
+function deleteClause(clauseId) {
+    Swal.fire({ title: 'Hapus pasal ini?', icon: 'warning', showCancelButton: true, confirmButtonText: 'Hapus' }).then(r => {
+        if (!r.isConfirmed) return;
+        const fd = new FormData();
+        fd.set('id', clauseId);
+        fd.set('csrf_token', csrfTokenContracts);
+        fetch('/superadmin/contracts/clause/delete', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(res => {
+                if (res.success) {
+                    Swal.fire('Terhapus', res.message, 'success');
+                    loadLegalTemplates(currentEditorTplId);
+                    refreshCurrentPreview();
+                } else {
+                    Swal.fire('Gagal', res.message, 'error');
+                }
+            });
+    });
+}
+
+function regenerateMasterPdfs() {
+    const fd = new FormData();
+    fd.set('csrf_token', csrfTokenContracts);
+    Swal.fire({ title: 'Men-generate ulang PDF Master...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    fetch('/superadmin/contracts/regenerate-masters', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            if (res.success) {
+                Swal.fire('Berhasil', res.message, 'success');
+                refreshCurrentPreview();
+            } else {
+                Swal.fire('Gagal', res.message, 'error');
+            }
+        });
+}
+
+function refreshCurrentPreview() {
+    const path = document.getElementById('previewDocPath').textContent.trim();
+    const title = document.getElementById('previewDocTitle').textContent.trim();
+    const badge = document.getElementById('previewDocBadge').textContent.trim();
+    setPreviewDocument(path, title, badge);
 }
 </script>

@@ -1,5 +1,20 @@
 [
     {
+        "version": "stg-26.12.00002",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-10",
+        "migration_level": "fix/backend-issues -> stg (pre-release; final release on pro)",
+        "alias_name": "Dynamic Web-to-PDF Legal Document Generator (DomPDF)",
+        "summary": {
+            "added": [
+                "Menambahkan generator dokumen legal dinamis berbasis DomPDF (App\\Services\\LegalDocumentService & ContractTemplateController) dengan tabel legal_document_templates dan legal_document_clauses (migrasi 2026_12_10_000016_create_legal_document_templates.php + auto-heal SchemaHealer v26.12.00002).",
+                "Menambahkan editor Master Template & Poin/Pasal Dinamis di /superadmin/contracts (PKWT, PKWTT, Magang, MOU) dengan auto-regenerate file PDF master (contract_template.pdf & mou_template.pdf) agar tidak pernah 404.",
+                "Memperbarui modal Terbitkan Offering Letter di /recruiter/offerings agar rekruter dapat memilih template dinamis HR, mengisi variabel posisi (tanggal mulai/selesai, masa probation, lokasi kerja), mencentang/mengubah teks pasal per kandidat, dan men-generate PDF resmi secara otomatis."
+            ]
+        }
+    },
+    {
         "version": "stg-26.12.00001",
         "edition": "enterprise",
         "repo_type": "mono",

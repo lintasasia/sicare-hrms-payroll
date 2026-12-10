@@ -4,6 +4,16 @@ All public releases of the siCare HRMS Payroll system are listed here.
 
 ---
 
+## Version stg-26.12.00002 (Enterprise) - Mono
+*Compiled Date: 2026-12-10 | Migration: fix/backend-issues -> stg (pre-release; final release on pro) | Alias: Dynamic Web-to-PDF Legal Document Generator (DomPDF)*
+
+### Added
+- Menambahkan generator dokumen legal dinamis berbasis `dompdf/dompdf` (`App\Services\LegalDocumentService` & `ContractTemplateController`) dengan tabel `legal_document_templates` dan `legal_document_clauses` (`2026_12_10_000016_create_legal_document_templates.php` + auto-heal `SchemaHealer` `26.12.00002`).
+- Menambahkan editor Master Template & Poin/Pasal Dinamis pada `/superadmin/contracts` dengan auto-regenerate `public/uploads/templates/contract_template.pdf` & `mou_template.pdf` setiap kali template/pasal disimpan.
+- Memperbarui `/recruiter/offerings` (`RecruitmentController::sendOffer()`) agar rekruter dapat memilih template dinamis HR, mengisi variabel posisi, mencentang/mengubah isi pasal khusus kandidat, serta men-generate PDF penawaran/kontrak secara otomatis.
+
+---
+
 ## Version stg-26.12.00001 (Enterprise) - Mono
 *Compiled Date: 2026-12-10 | Migration: fix/backend-issues -> stg (pre-release; final release on pro) | Alias: Auto-Healing Schema, Executive Portal Expansion & DB Optimization*
 

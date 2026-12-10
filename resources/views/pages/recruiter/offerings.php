@@ -168,7 +168,7 @@ $eligibleCandidates = $stmtEligible->fetchAll(PDO::FETCH_ASSOC);
 
 <!-- Modal Terbitkan Offering -->
 <div id="offerModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center hidden opacity-0 pointer-events-none transition-all duration-300">
-    <div class="bg-white border border-outline-variant/20 rounded-2xl w-full max-w-md mx-4 shadow-2xl overflow-hidden transform scale-95 transition-all duration-300 flex flex-col max-h-[90vh]" id="offerModalContainer">
+    <div class="bg-white border border-outline-variant/20 rounded-2xl w-full max-w-2xl mx-4 shadow-2xl overflow-hidden transform scale-95 transition-all duration-300 flex flex-col max-h-[90vh]" id="offerModalContainer">
         <!-- Modal Header -->
         <div class="px-6 py-4 bg-surface border-b border-outline-variant/15 flex items-center justify-between">
             <h3 class="text-sm font-extrabold text-[#000666] font-headline flex items-center gap-2">
@@ -201,29 +201,56 @@ $eligibleCandidates = $stmtEligible->fetchAll(PDO::FETCH_ASSOC);
             </div>
 
             <div class="space-y-2">
-                <label class="block text-gray-700 font-bold">Pilih Dokumen Penawaran / Kontrak <span class="text-red-600">*</span></label>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <label class="block text-gray-700 font-bold">Metode Dokumen Penawaran / Kontrak <span class="text-red-600">*</span></label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <label class="flex items-center gap-2 p-2.5 rounded-xl border border-blue-200 bg-blue-50/50 cursor-pointer hover:bg-blue-50 transition-all">
-                        <input type="radio" name="template_choice" value="contract" checked onchange="toggleUploadZone(this.value)" class="text-primary focus:ring-0" />
+                        <input type="radio" name="template_choice" value="dynamic" checked onchange="toggleUploadZone(this.value)" class="text-primary focus:ring-0" />
                         <div class="text-[11px] leading-tight font-bold text-gray-800">
-                            <span>Template Kontrak</span>
-                            <span class="block text-[9px] text-gray-500 font-medium">PKWT / Intern LAT</span>
-                        </div>
-                    </label>
-                    <label class="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 bg-gray-50/50 cursor-pointer hover:bg-blue-50 transition-all">
-                        <input type="radio" name="template_choice" value="mou" onchange="toggleUploadZone(this.value)" class="text-primary focus:ring-0" />
-                        <div class="text-[11px] leading-tight font-bold text-gray-800">
-                            <span>Template MOU</span>
-                            <span class="block text-[9px] text-gray-500 font-medium">Job Offer MOU LAT</span>
+                            <span>Template Dinamis HR (Generate PDF)</span>
+                            <span class="block text-[9px] text-gray-500 font-medium">Pilih jenis kontrak &amp; sesuaikan poin</span>
                         </div>
                     </label>
                     <label class="flex items-center gap-2 p-2.5 rounded-xl border border-gray-200 bg-gray-50/50 cursor-pointer hover:bg-blue-50 transition-all">
                         <input type="radio" name="template_choice" value="upload" onchange="toggleUploadZone(this.value)" class="text-primary focus:ring-0" />
                         <div class="text-[11px] leading-tight font-bold text-gray-800">
                             <span>Upload Custom</span>
-                            <span class="block text-[9px] text-gray-500 font-medium">Unggah Berkas PDF</span>
+                            <span class="block text-[9px] text-gray-500 font-medium">Unggah Berkas PDF Sendiri</span>
                         </div>
                     </label>
+                </div>
+            </div>
+
+            <!-- Dynamic Template & Variables Section -->
+            <div id="dynamic_template_container" class="space-y-3 bg-gray-50/80 p-3.5 rounded-xl border border-gray-200">
+                <div>
+                    <label class="block text-gray-700 font-bold mb-1">Pilih Master Template HR <span class="text-red-600">*</span></label>
+                    <select name="template_id" id="offer_template_id" onchange="renderOfferClauses(this.value)" class="w-full p-2.5 border border-gray-300 rounded-xl bg-white text-xs font-bold text-gray-800"></select>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-gray-700 mb-1">Tanggal Mulai Kerja</label>
+                        <input type="date" name="start_date" value="<?= date('Y-m-d') ?>" class="w-full p-2 border border-gray-300 rounded-lg bg-white text-xs" />
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 mb-1">Tanggal Berakhir (Opsional PKWTT)</label>
+                        <input type="date" name="end_date" class="w-full p-2 border border-gray-300 rounded-lg bg-white text-xs" />
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 mb-1">Masa Evaluasi / Probation (Bulan)</label>
+                        <input type="number" name="probation_months" value="3" min="0" max="24" class="w-full p-2 border border-gray-300 rounded-lg bg-white text-xs" />
+                    </div>
+                    <div>
+                        <label class="block text-gray-700 mb-1">Lokasi / Mode Kerja</label>
+                        <input type="text" name="work_location" value="Kantor Pusat / Hybrid" class="w-full p-2 border border-gray-300 rounded-lg bg-white text-xs" />
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    <label class="block text-gray-700 font-bold">Poin / Pasal Sesuai Kebutuhan Posisi (centang atau ubah teks bila perlu)</label>
+                    <div id="offer_clauses_container" class="space-y-2 max-h-48 overflow-y-auto pr-1"></div>
+                </div>
+                <div>
+                    <label class="block text-gray-700 font-bold mb-1">Poin Tambahan Khusus Rekruter (Opsional)</label>
+                    <textarea name="custom_notes" rows="2" placeholder="Contoh: Tunjangan perangkat laptop kerja &amp; tunjangan transport khusus..." class="w-full p-2 border border-gray-300 rounded-lg bg-white text-xs"></textarea>
                 </div>
             </div>
 
@@ -256,19 +283,78 @@ $eligibleCandidates = $stmtEligible->fetchAll(PDO::FETCH_ASSOC);
 </div>
 
 <script>
+    let recruiterTemplates = [];
+
     function toggleUploadZone(choice) {
         const uploadCont = document.getElementById('custom_upload_container');
+        const dynamicCont = document.getElementById('dynamic_template_container');
         const fileInput = document.getElementById('offering_letter_file');
+        const tplSelect = document.getElementById('offer_template_id');
         if (choice === 'upload') {
             uploadCont.classList.remove('hidden');
+            dynamicCont.classList.add('hidden');
             fileInput.setAttribute('required', 'required');
+            tplSelect.removeAttribute('required');
         } else {
             uploadCont.classList.add('hidden');
+            dynamicCont.classList.remove('hidden');
             fileInput.removeAttribute('required');
+            tplSelect.setAttribute('required', 'required');
         }
     }
 
+    function loadRecruiterTemplates() {
+        if (recruiterTemplates.length > 0) return;
+        fetch('/superadmin/contracts/templates')
+            .then(r => r.json())
+            .then(res => {
+                if (!res.success) return;
+                recruiterTemplates = res.templates || [];
+                const sel = document.getElementById('offer_template_id');
+                sel.innerHTML = '';
+                recruiterTemplates.forEach(t => {
+                    const opt = document.createElement('option');
+                    opt.value = t.id;
+                    opt.textContent = `${t.name} (${t.doc_category.toUpperCase()})`;
+                    sel.appendChild(opt);
+                });
+                if (recruiterTemplates.length > 0) {
+                    renderOfferClauses(recruiterTemplates[0].id);
+                }
+            });
+    }
+
+    function renderOfferClauses(tplId) {
+        const tpl = recruiterTemplates.find(t => t.id === tplId);
+        const box = document.getElementById('offer_clauses_container');
+        if (!tpl || !tpl.clauses) {
+            box.innerHTML = '<p class="text-[10px] text-gray-400 italic">Tidak ada pasal.</p>';
+            return;
+        }
+        box.innerHTML = '';
+        tpl.clauses.forEach(cl => {
+            const req = Number(cl.is_required) === 1;
+            const row = document.createElement('div');
+            row.className = 'p-2.5 bg-white rounded-lg border border-gray-200 space-y-1.5';
+            const escTitle = String(cl.title || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+            const escBody = String(cl.body || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' }[m]));
+            row.innerHTML = `
+                <div class="flex items-center justify-between gap-2">
+                    <label class="inline-flex items-center gap-1.5 font-bold text-[11px] text-gray-800 cursor-pointer">
+                        <input type="checkbox" name="selected_clauses[]" value="${cl.id}" checked ${req ? 'disabled' : ''} class="rounded text-primary" />
+                        ${req ? `<input type="hidden" name="selected_clauses[]" value="${cl.id}" />` : ''}
+                        <span>Pasal ${Number(cl.clause_order)}: ${escTitle}</span>
+                    </label>
+                    <button type="button" onclick="this.parentElement.nextElementSibling.classList.toggle('hidden')" class="text-[10px] text-primary font-bold hover:underline cursor-pointer">Ubah Teks</button>
+                </div>
+                <textarea name="clause_overrides[${cl.id}]" rows="2" class="hidden w-full p-2 border border-gray-200 rounded text-[11px] bg-gray-50">${escBody}</textarea>
+            `;
+            box.appendChild(row);
+        });
+    }
+
     function openOfferModal() {
+        loadRecruiterTemplates();
         const modal = document.getElementById('offerModal');
         const container = document.getElementById('offerModalContainer');
         modal.classList.remove('hidden');

@@ -13,7 +13,7 @@ use PDO;
 use Throwable;
 
 class SchemaHealer {
-    public const SCHEMA_VERSION = '26.12.00001';
+    public const SCHEMA_VERSION = '26.12.00002';
 
     private static bool $checkedThisProcess = false;
 
@@ -220,6 +220,34 @@ class SchemaHealer {
                 `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `legal_document_templates` (
+                `id` CHAR(36) PRIMARY KEY,
+                `code` VARCHAR(50) NOT NULL UNIQUE,
+                `name` VARCHAR(150) NOT NULL,
+                `doc_category` VARCHAR(20) NOT NULL DEFAULT 'contract',
+                `header_title` VARCHAR(255) NOT NULL,
+                `opening_text` TEXT NOT NULL,
+                `closing_text` TEXT NOT NULL,
+                `numbering_prefix` VARCHAR(100) NOT NULL DEFAULT 'LAT/EmploymentAgreement',
+                `is_default_master` TINYINT(1) NOT NULL DEFAULT 0,
+                `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `legal_document_clauses` (
+                `id` CHAR(36) PRIMARY KEY,
+                `template_id` CHAR(36) NOT NULL,
+                `clause_order` INT NOT NULL DEFAULT 1,
+                `title` VARCHAR(255) NOT NULL,
+                `body` TEXT NOT NULL,
+                `is_required` TINYINT(1) NOT NULL DEFAULT 1,
+                `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                KEY `idx_tpl_order` (`template_id`, `clause_order`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         ];
 
         foreach ($tables as $sql) {
@@ -227,6 +255,14 @@ class SchemaHealer {
                 $db->exec($sql);
             } catch (Throwable $e) {
                 // Ignore individual DDL errors
+            }
+        }
+
+        if (class_exists('\\App\\Services\\LegalDocumentService')) {
+            \App\Services\LegalDocumentService::ensureDefaultSeeds($db);
+            $tplDir = dirname(__DIR__, 2) . '/public/uploads/templates';
+            if (!is_file($tplDir . '/contract_template.pdf') || !is_file($tplDir . '/mou_template.pdf')) {
+                \App\Services\LegalDocumentService::regenerateMasterTemplates($db);
             }
         }
     }
