@@ -75,6 +75,11 @@ $requestUri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
 $path = trim($requestUri, '/');
 $method = $_SERVER['REQUEST_METHOD'];
 
+// Ensure active session always has a valid, non-expired JWT token before any output
+if ($method === 'GET' && isset($_SESSION['user_id'])) {
+    \App\Services\ViewHelper::ensureJwtToken();
+}
+
 // Central JWT Token verification for all CRUD write operations (POST) when logged in
 if ($method === 'POST') {
     $excludedRoutes = ['auth/login', 'auth/register', 'auth/record-login-location', 'api/v1/attendance', 'api/v1/webhook/payroll-payment', 'api/v1/finance/push-slip'];
@@ -84,15 +89,15 @@ if ($method === 'POST') {
     if (isset($_SESSION['user_id']) && !in_array($path, $excludedRoutes, true)) {
         $token = '';
         if (function_exists('getallheaders')) {
-            $headers = getallheaders();
-            $token = $headers['X-JWT-Token'] ?? $headers['x-jwt-token'] ?? '';
+            $headers = array_change_key_case(getallheaders(), CASE_LOWER);
+            $token = $headers['x-jwt-token'] ?? '';
         }
         if (empty($token)) {
             $token = $_SERVER['HTTP_X_JWT_TOKEN'] ?? $_POST['jwt_token'] ?? '';
         }
         
         $jwtPayload = !empty($token) ? \App\Config\JwtHelper::validateToken($token) : false;
-        if (!$jwtPayload || ($jwtPayload['user_id'] ?? null) !== $_SESSION['user_id']) {
+        if (!$jwtPayload || empty($jwtPayload['user_id']) || (string)$jwtPayload['user_id'] !== (string)$_SESSION['user_id']) {
             header('HTTP/1.1 401 Unauthorized');
             header('Content-Type: application/json; charset=utf-8');
             echo json_encode([

@@ -158,6 +158,62 @@ if (!empty($resolvedPage)) {
         window.jwtToken  = <?php echo json_encode($_SESSION["jwt_token"] ?? ""); ?>;
         window.csrfToken = <?php echo json_encode(csrf_token()); ?>;
         window.CSRF_TOKEN = window.csrfToken;
+
+        // Global Fetch Interceptor to handle Backend/Server/Database errors and attach JWT/CSRF headers
+        (function() {
+            const originalFetch = window.fetch;
+            window.fetch = async function(...args) {
+                let [resource, config] = args;
+                config = config || {};
+                const reqUrlStr = (typeof resource === 'string') ? resource : (resource && resource.url ? resource.url : '');
+                const isSameOrigin = !reqUrlStr || reqUrlStr.startsWith('/') || reqUrlStr.startsWith(window.location.origin);
+                if (isSameOrigin && (window.jwtToken || window.csrfToken)) {
+                    config.headers = config.headers || {};
+                    const method = (config.method || 'GET').toUpperCase();
+                    if (config.headers instanceof Headers) {
+                        if (window.jwtToken && !config.headers.has('X-JWT-Token')) {
+                            config.headers.set('X-JWT-Token', window.jwtToken);
+                        }
+                        if (window.csrfToken && method !== 'GET' && method !== 'HEAD' && !config.headers.has('X-CSRF-TOKEN')) {
+                            config.headers.set('X-CSRF-TOKEN', window.csrfToken);
+                        }
+                    } else {
+                        if (window.jwtToken && !config.headers['X-JWT-Token']) {
+                            config.headers['X-JWT-Token'] = window.jwtToken;
+                        }
+                        if (window.csrfToken && method !== 'GET' && method !== 'HEAD' && !config.headers['X-CSRF-TOKEN']) {
+                            config.headers['X-CSRF-TOKEN'] = window.csrfToken;
+                        }
+                    }
+                    args = [resource, config];
+                }
+                try {
+                    const response = await originalFetch(...args);
+                    if (!response.ok && response.status >= 500) {
+                        Swal.fire({
+                            title: 'Gangguan Layanan Server',
+                            text: 'Terjadi kegagalan komunikasi pada server (Error ' + response.status + ') atau database server sedang sibuk. Silakan coba beberapa saat lagi.',
+                            icon: 'error',
+                            confirmButtonColor: '#000666',
+                            confirmButtonText: 'Tutup'
+                        });
+                    }
+                    return response;
+                } catch (error) {
+                    // Only show backend connection error if the client browser itself is online
+                    if (navigator.onLine) {
+                        Swal.fire({
+                            title: 'Koneksi Server Gagal',
+                            text: 'Tidak dapat terhubung ke server utama siCare. Layanan backend atau database mungkin sedang dinonaktifkan atau dalam masa pemeliharaan.',
+                            icon: 'error',
+                            confirmButtonColor: '#000666',
+                            confirmButtonText: 'Tutup'
+                        });
+                    }
+                    throw error;
+                }
+            };
+        })();
     </script>
     <!-- Global Avatar Helper Functions -->
     <script>
@@ -2342,60 +2398,6 @@ if (!empty($resolvedPage)) {
                 confirmButtonColor: '#000666'
             });
         });
-
-        // Global Fetch Interceptor to handle Backend/Server/Database errors and attach JWT/CSRF headers
-        const originalFetch = window.fetch;
-        window.fetch = async function(...args) {
-            let [resource, config] = args;
-            config = config || {};
-            const reqUrlStr = (typeof resource === 'string') ? resource : (resource && resource.url ? resource.url : '');
-            const isSameOrigin = !reqUrlStr || reqUrlStr.startsWith('/') || reqUrlStr.startsWith(window.location.origin);
-            if (isSameOrigin && (window.jwtToken || window.csrfToken)) {
-                config.headers = config.headers || {};
-                const method = (config.method || 'GET').toUpperCase();
-                if (config.headers instanceof Headers) {
-                    if (window.jwtToken && !config.headers.has('X-JWT-Token')) {
-                        config.headers.set('X-JWT-Token', window.jwtToken);
-                    }
-                    if (window.csrfToken && method !== 'GET' && method !== 'HEAD' && !config.headers.has('X-CSRF-TOKEN')) {
-                        config.headers.set('X-CSRF-TOKEN', window.csrfToken);
-                    }
-                } else {
-                    if (window.jwtToken && !config.headers['X-JWT-Token']) {
-                        config.headers['X-JWT-Token'] = window.jwtToken;
-                    }
-                    if (window.csrfToken && method !== 'GET' && method !== 'HEAD' && !config.headers['X-CSRF-TOKEN']) {
-                        config.headers['X-CSRF-TOKEN'] = window.csrfToken;
-                    }
-                }
-                args = [resource, config];
-            }
-            try {
-                const response = await originalFetch(...args);
-                if (!response.ok && response.status >= 500) {
-                    Swal.fire({
-                        title: 'Gangguan Layanan Server',
-                        text: 'Terjadi kegagalan komunikasi pada server (Error ' + response.status + ') atau database server sedang sibuk. Silakan coba beberapa saat lagi.',
-                        icon: 'error',
-                        confirmButtonColor: '#000666',
-                        confirmButtonText: 'Tutup'
-                    });
-                }
-                return response;
-            } catch (error) {
-                // Only show backend connection error if the client browser itself is online
-                if (navigator.onLine) {
-                    Swal.fire({
-                        title: 'Koneksi Server Gagal',
-                        text: 'Tidak dapat terhubung ke server utama siCare. Layanan backend atau database mungkin sedang dinonaktifkan atau dalam masa pemeliharaan.',
-                        icon: 'error',
-                        confirmButtonColor: '#000666',
-                        confirmButtonText: 'Tutup'
-                    });
-                }
-                throw error;
-            }
-        };
     </script>
 
     <!-- Idle Timeout Modal Overlay -->
