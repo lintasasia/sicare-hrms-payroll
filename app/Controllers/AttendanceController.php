@@ -25,7 +25,7 @@ class AttendanceController {
         'work_min_start_time'=> '06:00',
         'work_min_start_time_enabled' => 'true',
         'work_min_end_time'  => '15:00',
-        'work_min_end_time_enabled' => 'false',
+        'work_min_end_time_enabled' => 'true',
         'work_end_time'      => '17:00',
         'grace_period_min'   => 10,
         'office_wifi_prefix' => '192.168.10.',
@@ -491,7 +491,7 @@ class AttendanceController {
         */
 
         // Enforce minimal clock-out time if enabled
-        $minEndEnabled = ($this->cfg['work_min_end_time_enabled'] ?? 'false') === 'true';
+        $minEndEnabled = ($this->cfg['work_min_end_time_enabled'] ?? 'true') === 'true';
         if ($minEndEnabled) {
             $minEndStr = $this->cfg['work_min_end_time'] ?? '15:00';
             [$minH, $minM] = array_map('intval', explode(':', $minEndStr));
