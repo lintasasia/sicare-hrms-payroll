@@ -505,11 +505,12 @@ function correctTime(attId, userId, date, name, cin, cout) {
     });
 }
 
+const attendanceBasePath = <?= (($_SESSION['role'] ?? '') === 'executive') ? "'/executive/attendance'" : "'/hrops/attendance'" ?>;
 function loadAttendanceDate(date) {
     if (window.loadPage) {
-        window.loadPage('/hrops/attendance?date=' + date);
+        window.loadPage(attendanceBasePath + '?date=' + date);
     } else {
-        window.location.href = `/hrops/attendance?date=${date}`;
+        window.location.href = `${attendanceBasePath}?date=${date}`;
     }
 }
 

@@ -850,7 +850,7 @@ class AttendanceController {
         header('Content-Type: application/json');
         if (session_status() === PHP_SESSION_NONE) session_start();
 
-        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin', 'executive'])) {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak. Otoritas manajemen diperlukan.']);
             return;
         }
