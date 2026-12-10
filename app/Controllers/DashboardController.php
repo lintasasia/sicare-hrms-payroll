@@ -286,7 +286,7 @@ class DashboardController {
                         }
                         break;
                     default:
-                        $allowed = in_array($path, ["changelogs/guide"], true);
+                        $allowed = in_array($path, ["changelogs", "changelogs/guide"], true);
                         break;
                 }
             }
@@ -298,6 +298,15 @@ class DashboardController {
         }
         if ($path === "superadmin/approvals/manager") {
             $viewPath = "pages/manager/approvals";
+        }
+        $executiveSharedViews = [
+            "executive/employees" => "pages/hrops/employees",
+            "executive/attendance" => "pages/hrops/attendance",
+            "executive/payroll" => "pages/hrops/payroll",
+            "executive/finance-sync" => "pages/hrops/finance-sync",
+        ];
+        if (isset($executiveSharedViews[$path])) {
+            $viewPath = $executiveSharedViews[$path];
         }
         if (in_array($path, ["recruiter/profile", "manager/profile", "hrops/profile", "admin/profile", "executive/profile", "superadmin/profile"], true)) {
             $viewPath = "pages/employee/profile";
@@ -398,6 +407,7 @@ class DashboardController {
             ob_start();
             require_once __DIR__ . "/../../database/update_schema.php";
             $migrationOutput = ob_get_clean();
+            \App\Services\ViewHelper::clearSettingsCache();
 
             // 2. Read changelog.json and sync to changelogs table
             $jsonPath = __DIR__ . "/../../changelog.json";

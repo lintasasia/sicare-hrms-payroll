@@ -5,22 +5,7 @@
  */
 use App\Services\ViewHelper;
 
-$db = \App\Config\Database::getInstance()->getConnection();
-
-// Fetch all issued offers with candidate, requisition, and contract data
-$stmtOffers = $db->query("
-    SELECT jo.*, 
-           ja.candidate_name, ja.candidate_email, ja.candidate_phone,
-           r.title AS job_title, r.req_number, d.name AS dept_name,
-           ec.contract_number, ec.contract_type, ec.start_date, ec.end_date, ec.status AS ec_status
-    FROM job_offers jo
-    JOIN job_applications ja ON jo.application_id = ja.id
-    LEFT JOIN job_requisitions r ON ja.requisition_id = r.id
-    LEFT JOIN departments d ON r.department_id = d.id
-    LEFT JOIN employment_contracts ec ON ec.user_id = ja.candidate_id
-    ORDER BY jo.created_at DESC
-");
-$offers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
+$offers = ViewHelper::getContractsData();
 
 // Template paths
 $templateContract = '/uploads/templates/contract_template.pdf';

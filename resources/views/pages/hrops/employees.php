@@ -1,3 +1,7 @@
+<?php
+if (session_status() === PHP_SESSION_NONE) session_start();
+$isExecutiveRole = (($_SESSION['role'] ?? '') === 'executive');
+?>
 <div class="space-y-6">
     <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div class="space-y-1">
@@ -5,15 +9,23 @@
             <p class="text-on-surface-variant font-medium text-sm">Kelola informasi staf, hak akses, dan detail pekerjaan.</p>
         </div>
         <div class="flex items-center gap-3 w-full md:w-auto">
+            <?php if (!$isExecutiveRole): ?>
             <button onclick="stubImportExport('Import Excel')" class="flex items-center gap-2 px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-full text-sm font-semibold transition-colors border border-outline-variant/30">
                 <span class="material-symbols-outlined text-lg">upload</span> Import
             </button>
+            <?php endif; ?>
             <button onclick="stubImportExport('Export Excel')" class="flex items-center gap-2 px-4 py-2 bg-surface-container-high hover:bg-surface-container-highest text-on-surface rounded-full text-sm font-semibold transition-colors border border-outline-variant/30">
                 <span class="material-symbols-outlined text-lg">download</span> Export
             </button>
+            <?php if (!$isExecutiveRole): ?>
             <button onclick="openEmployeeModal()" class="flex items-center gap-2 px-4 py-2 bg-primary hover:bg-primary/90 text-white rounded-full text-sm font-semibold shadow-sm transition-colors w-full md:w-auto justify-center">
                 <span class="material-symbols-outlined text-lg">person_add</span> Tambah Karyawan
             </button>
+            <?php else: ?>
+            <span class="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-xs font-bold">
+                <span class="material-symbols-outlined text-sm">visibility</span> Read-Only Eksekutif
+            </span>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -238,6 +250,7 @@
         });
         return false;
     };
+    const isExecutiveRole = <?= $isExecutiveRole ? 'true' : 'false' ?>;
     let employeesData = [];
     let departmentsData = [];
     let currentEmployeePage = 1;
@@ -389,14 +402,14 @@
                         <span class="text-sm font-bold text-on-surface">${emp.annual_leave_quota} <span class="text-xs font-normal text-on-surface-variant">Hari</span></span>
                     </td>
                     <td class="px-6 py-4 text-right">
-                        <div class="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        ${!isExecutiveRole ? `<div class="flex justify-end gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                             <button onclick="editEmployee('${emp.id}')" class="p-1.5 bg-surface-container hover:bg-surface-container-high rounded-lg text-on-surface-variant hover:text-primary transition-colors border border-outline-variant/20" title="Edit">
                                 <span class="material-symbols-outlined text-[18px]">edit</span>
                             </button>
                             <button onclick="deleteEmployee('${emp.id}')" class="p-1.5 bg-surface-container hover:bg-error/10 rounded-lg text-on-surface-variant hover:text-error transition-colors border border-outline-variant/20" title="Hapus">
                                 <span class="material-symbols-outlined text-[18px]">delete</span>
                             </button>
-                        </div>
+                        </div>` : `<span class="text-[11px] font-semibold text-on-surface-variant/60">Read-Only</span>`}
                     </td>
                 `;
                 tbody.appendChild(tr);

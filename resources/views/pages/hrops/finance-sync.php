@@ -3,21 +3,20 @@
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 $role = $_SESSION['role'] ?? 'hr_ops';
+$isExecutiveRole = ($role === 'executive');
 $roleFolder = 'hrops';
 if ($role === 'superadmin') {
     $roleFolder = 'superadmin';
 } elseif ($role === 'admin') {
     $roleFolder = 'admin';
+} elseif ($isExecutiveRole) {
+    $roleFolder = 'executive';
 }
 
 $db = \App\Config\Database::getInstance()->getConnection();
 
-// Cek konfigurasi Finance API
-$stmtCfg = $db->query("SELECT `key`, `value` FROM global_settings WHERE `key` IN ('finance_api_url', 'finance_api_key', 'finance_api_timeout')");
-$cfg = [];
-while ($row = $stmtCfg->fetch(\PDO::FETCH_ASSOC)) {
-    $cfg[$row['key']] = $row['value'];
-}
+// Cek konfigurasi Finance API via ViewHelper cache
+$cfg = \App\Services\ViewHelper::getAllSettings();
 
 $financeApiUrl = $cfg['finance_api_url'] ?? 'https://finance.lintas.asia/api/v1';
 $financeApiKeySet = !empty($cfg['finance_api_key']);
@@ -72,10 +71,16 @@ try {
                 <span class="material-symbols-outlined text-sm">arrow_back</span>
                 Kembali ke Payroll
             </a>
+            <?php if (!$isExecutiveRole): ?>
             <button id="btnSyncNow" onclick="runFinanceSync()" class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary hover:bg-blue-900 text-white rounded-xl text-xs font-bold transition-all shadow-[0_4px_14px_rgba(0,6,102,0.2)] hover:shadow-[0_6px_20px_rgba(0,6,102,0.3)] cursor-pointer">
                 <span class="material-symbols-outlined text-base">sync</span>
                 Sinkronkan Sekarang
             </button>
+            <?php else: ?>
+            <span class="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold">
+                <span class="material-symbols-outlined text-sm">visibility</span> Read-Only Eksekutif
+            </span>
+            <?php endif; ?>
         </div>
     </div>
 

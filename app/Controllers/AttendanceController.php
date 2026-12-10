@@ -36,7 +36,6 @@ class AttendanceController {
 
     public function __construct(?\PDO $db = null) {
         $this->db  = $db ?? \App\Config\Database::getInstance()->getConnection();
-        $this->autoMigrate();
         $this->cfg = $this->loadSettings();
     }
 
@@ -130,10 +129,8 @@ class AttendanceController {
     // ── load settings from DB ─────────────────────────────────────────────
     private function loadSettings(): array {
         try {
-            $rows = $this->db->query("SELECT `key`, `value` FROM global_settings")->fetchAll();
-            $s = self::DEFAULTS;
-            foreach ($rows as $r) { $s[$r['key']] = $r['value']; }
-            return $s;
+            $all = \App\Services\ViewHelper::getAllSettings();
+            return array_merge(self::DEFAULTS, $all);
         } catch (Exception $e) {
             return self::DEFAULTS;
         }
@@ -786,7 +783,7 @@ class AttendanceController {
         header('Content-Type: application/json');
         if (session_status() === PHP_SESSION_NONE) session_start();
 
-        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin'])) {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin', 'executive'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak. Otoritas manajemen diperlukan.']);
             return;
         }
@@ -853,7 +850,7 @@ class AttendanceController {
         header('Content-Type: application/json');
         if (session_status() === PHP_SESSION_NONE) session_start();
 
-        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin'])) {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin', 'executive'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak. Otoritas manajemen diperlukan.']);
             return;
         }

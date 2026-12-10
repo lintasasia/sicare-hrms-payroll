@@ -72,10 +72,16 @@ function initials($fn, $ln) {
                 class="bg-surface-container-high hover:bg-surface-container-high/80 text-primary font-bold text-xs py-2.5 px-4 rounded-lg flex items-center gap-2 transition-all border border-outline-variant/20">
                 <span class="material-symbols-outlined text-sm">download</span> Ekspor
             </button>
+            <?php if (($_SESSION['role'] ?? '') !== 'executive'): ?>
             <button onclick="Swal.fire({title:'Sinkronisasi Berhasil',text:'Berhasil sinkronisasi dengan mesin biometrik ZKTeco.',icon:'success',confirmButtonColor:'#000666'})"
                 class="bg-primary hover:bg-primary/90 text-white font-bold text-xs py-2.5 px-4 rounded-lg flex items-center gap-2 transition-all shadow-md shadow-primary/10">
                 <span class="material-symbols-outlined text-sm">sync</span> Sinkronisasi
             </button>
+            <?php else: ?>
+            <span class="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-lg text-xs font-bold">
+                <span class="material-symbols-outlined text-sm">visibility</span> Read-Only Eksekutif
+            </span>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -364,6 +370,7 @@ function initials($fn, $ln) {
                             <?php endif; ?>
                         </td>
                         <td class="py-4 px-6 text-right">
+                            <?php if (($_SESSION['role'] ?? '') !== 'executive'): ?>
                             <div class="flex items-center justify-end gap-3">
                                 <?php if (in_array($row['status'], ['terlambat', 'alpa'])): ?>
                                 <button onclick="sendWarning('<?= addslashes($empName) ?>')"
@@ -376,6 +383,9 @@ function initials($fn, $ln) {
                                     <span class="material-symbols-outlined text-sm">edit</span> Koreksi
                                 </button>
                             </div>
+                            <?php else: ?>
+                            <span class="text-[11px] font-semibold text-on-surface-variant/60">Read-Only</span>
+                            <?php endif; ?>
                         </td>
                     </tr>
                     <?php endforeach; ?>

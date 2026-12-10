@@ -550,13 +550,6 @@ class RequisitionController {
         }
 
         try {
-            // Ensure icon, card_color, and logo_url columns exist
-            try {
-                $db->exec("ALTER TABLE job_requisitions ADD COLUMN IF NOT EXISTS icon VARCHAR(50) DEFAULT 'work' AFTER job_description");
-                $db->exec("ALTER TABLE job_requisitions ADD COLUMN IF NOT EXISTS card_color VARCHAR(50) DEFAULT '#0c145e' AFTER icon");
-                $db->exec("ALTER TABLE job_requisitions ADD COLUMN IF NOT EXISTS logo_url VARCHAR(255) DEFAULT NULL AFTER card_color");
-            } catch (\Exception $e) {}
-
             $stmt = $db->prepare("SELECT * FROM job_requisitions WHERE id = :id LIMIT 1");
             $stmt->execute(['id' => $reqId]);
             $req = $stmt->fetch(PDO::FETCH_ASSOC);

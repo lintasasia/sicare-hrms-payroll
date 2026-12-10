@@ -15,34 +15,54 @@ use PDO;
  */
 class ViewHelper {
 
+    private static ?array $settingsCache = null;
+
     /**
-     * Get a global setting value from global_settings table with optional fallback.
+     * Invalidate in-memory and file-cached global settings.
      */
-    public static function getSetting(string $key, mixed $default = null): mixed {
+    public static function clearSettingsCache(): void {
+        self::$settingsCache = null;
         try {
-            $db = Database::getInstance()->getConnection();
-            $stmt = $db->prepare("SELECT `value` FROM global_settings WHERE `key` = :key LIMIT 1");
-            $stmt->execute(['key' => $key]);
-            $val = $stmt->fetchColumn();
-            return ($val !== false && $val !== null && $val !== '') ? $val : $default;
-        } catch (\Exception $e) {
-            return $default;
+            SimpleCache::getInstance()->delete('global_settings_all');
+        } catch (\Throwable $e) {
+            // Ignore cache clear failure
         }
     }
 
     /**
-     * Get all global settings as associative array.
+     * Get a global setting value from cached global_settings with optional fallback.
+     */
+    public static function getSetting(string $key, mixed $default = null): mixed {
+        $all = self::getAllSettings();
+        $val = $all[$key] ?? null;
+        return ($val !== false && $val !== null && $val !== '') ? $val : $default;
+    }
+
+    /**
+     * Get all global settings as associative array (in-memory + SimpleCache).
      */
     public static function getAllSettings(): array {
+        if (self::$settingsCache !== null) {
+            return self::$settingsCache;
+        }
         try {
+            $cache = SimpleCache::getInstance();
+            $cached = $cache->get('global_settings_all');
+            if (is_array($cached)) {
+                self::$settingsCache = $cached;
+                return self::$settingsCache;
+            }
+
             $db = Database::getInstance()->getConnection();
             $rows = $db->query("SELECT `key`, `value` FROM global_settings")->fetchAll(PDO::FETCH_ASSOC);
             $cfg = [];
             foreach ($rows as $r) {
                 $cfg[$r['key']] = $r['value'];
             }
+            self::$settingsCache = $cfg;
+            $cache->set('global_settings_all', $cfg, 300);
             return $cfg;
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             return [];
         }
     }
@@ -308,13 +328,11 @@ class ViewHelper {
         $source = '';
         try {
             $db = Database::getInstance()->getConnection();
-            $tableCheck = $db->query("SHOW TABLES LIKE 'changelogs'")->fetch();
-            if ($tableCheck) {
-                $stmt = $db->query("SELECT * FROM changelogs ORDER BY compiled_date DESC, version DESC");
-                $dbData = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                
-                if (!empty($dbData)) {
-                    foreach ($dbData as $row) {
+            $stmt = $db->query("SELECT * FROM changelogs ORDER BY compiled_date DESC, version DESC");
+            $dbData = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            if (!empty($dbData)) {
+                foreach ($dbData as $row) {
                         $changelogs[] = [
                             'version' => $row['version'],
                             'edition' => $row['edition'],
@@ -328,7 +346,6 @@ class ViewHelper {
                     }
                     $source = 'Live Schema Connection';
                 }
-            }
         } catch (\Exception $e) {
             // Fail-safe
         }
@@ -429,18 +446,15 @@ class ViewHelper {
     public static function getLatestDbVersion(): array {
         try {
             $db = Database::getInstance()->getConnection();
-            $tableCheck = $db->query("SHOW TABLES LIKE 'changelogs'")->fetch();
-            if ($tableCheck) {
-                $stmt = $db->query("SELECT version, edition, repo_type, compiled_date FROM changelogs ORDER BY compiled_date DESC, version DESC LIMIT 1");
-                $latestDb = $stmt->fetch(PDO::FETCH_ASSOC);
-                if ($latestDb) {
-                    return [
-                        'version' => $latestDb['version'],
-                        'compiled_date' => $latestDb['compiled_date'],
-                        'edition' => $latestDb['edition'] ?? 'business',
-                        'repo_type' => $latestDb['repo_type'] ?? 'monorepo'
-                    ];
-                }
+            $stmt = $db->query("SELECT version, edition, repo_type, compiled_date FROM changelogs ORDER BY compiled_date DESC, version DESC LIMIT 1");
+            $latestDb = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($latestDb) {
+                return [
+                    'version' => $latestDb['version'],
+                    'compiled_date' => $latestDb['compiled_date'],
+                    'edition' => $latestDb['edition'] ?? 'business',
+                    'repo_type' => $latestDb['repo_type'] ?? 'monorepo'
+                ];
             }
         } catch (\Exception $e) {
             // Fail-safe
@@ -1623,5 +1637,92 @@ class ViewHelper {
                 ]
             ];
         }
+    }
+
+    /**
+     * Get offers joined with candidate, requisition, department, and employment_contracts.
+     */
+    public static function getContractsData(): array {
+        try {
+            $db = Database::getInstance()->getConnection();
+            $stmt = $db->query("
+                SELECT jo.*,
+                       ja.candidate_name, ja.candidate_email, ja.candidate_phone,
+                       r.title AS job_title, r.req_number, d.name AS dept_name,
+                       ec.contract_number, ec.contract_type, ec.start_date, ec.end_date, ec.status AS ec_status
+                FROM job_offers jo
+                JOIN job_applications ja ON jo.application_id = ja.id
+                LEFT JOIN job_requisitions r ON ja.requisition_id = r.id
+                LEFT JOIN departments d ON r.department_id = d.id
+                LEFT JOIN employment_contracts ec ON ec.user_id = ja.candidate_id
+                ORDER BY jo.created_at DESC
+            ");
+            return $stmt->fetchAll(PDO::FETCH_ASSOC);
+        } catch (\Throwable $e) {
+            error_log('getContractsData error: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Get read-only overview of leave and reimbursement requests for Executive portal.
+     */
+    public static function getExecutiveHrRequestsData(): array {
+        $result = [
+            'leaves' => [],
+            'reimbursements' => [],
+            'summary' => [
+                'leave_pending' => 0,
+                'leave_approved' => 0,
+                'reimb_pending' => 0,
+                'reimb_pending_amount' => 0.0,
+                'reimb_approved_amount' => 0.0,
+            ],
+        ];
+        try {
+            $db = Database::getInstance()->getConnection();
+            $leaves = $db->query("
+                SELECT lr.*, TRIM(CONCAT(u.first_name, ' ', COALESCE(u.last_name, ''))) AS employee_name, u.employee_id AS nik, d.name AS department_name
+                FROM employee_leave_requests lr
+                JOIN users u ON lr.user_id = u.id
+                LEFT JOIN departments d ON u.department_id = d.id
+                ORDER BY lr.created_at DESC
+                LIMIT 100
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            $result['leaves'] = $leaves;
+
+            foreach ($leaves as $lv) {
+                $st = strtolower((string)($lv['status'] ?? ''));
+                if (str_contains($st, 'pending')) {
+                    $result['summary']['leave_pending']++;
+                } elseif (in_array($st, ['approved', 'approved_hr', 'disetujui'], true)) {
+                    $result['summary']['leave_approved']++;
+                }
+            }
+
+            $reimbs = $db->query("
+                SELECT rr.*, TRIM(CONCAT(u.first_name, ' ', COALESCE(u.last_name, ''))) AS employee_name, u.employee_id AS nik, d.name AS department_name
+                FROM employee_reimbursement_claims rr
+                JOIN users u ON rr.user_id = u.id
+                LEFT JOIN departments d ON u.department_id = d.id
+                ORDER BY rr.created_at DESC
+                LIMIT 100
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            $result['reimbursements'] = $reimbs;
+
+            foreach ($reimbs as $rb) {
+                $st = strtolower((string)($rb['status'] ?? ''));
+                $amt = (float)($rb['amount'] ?? 0);
+                if (str_contains($st, 'pending') || $st === 'submitted') {
+                    $result['summary']['reimb_pending']++;
+                    $result['summary']['reimb_pending_amount'] += $amt;
+                } elseif (in_array($st, ['approved', 'paid', 'disetujui'], true)) {
+                    $result['summary']['reimb_approved_amount'] += $amt;
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('getExecutiveHrRequestsData error: ' . $e->getMessage());
+        }
+        return $result;
     }
 }

@@ -25,11 +25,13 @@ class Database {
 
         try {
             $this->pdo = new PDO($dsn, $user, $pass, $options);
+            SchemaHealer::ensure($this->pdo);
         } catch (PDOException $e) {
             // Auto fallback to local socket if TCP fails (e.g. CLI or sandbox mode)
             if (file_exists('/tmp/mysql.sock')) {
                 try {
                     $this->pdo = new PDO("mysql:unix_socket=/tmp/mysql.sock;dbname=$db;charset=utf8mb4", $user, $pass, $options);
+                    SchemaHealer::ensure($this->pdo);
                     return;
                 } catch (PDOException $sockErr) {
                     // Fall through to error handler

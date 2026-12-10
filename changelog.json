@@ -1,5 +1,28 @@
 [
     {
+        "version": "stg-26.12.00001",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-10",
+        "migration_level": "fix/backend-issues -> stg (pre-release; final release on pro)",
+        "alias_name": "Auto-Healing Schema, Executive Portal Expansion & DB Optimization",
+        "summary": {
+            "added": [
+                "Menambahkan App\\Config\\SchemaHealer (version-gated auto-healing sekali per rilis 26.12.00001 melalui storage/framework/cache/schema_v26_12_00001.flag) dan migrasi 2026_12_10_000015_add_employment_contracts_and_indexes.php untuk menjamin tabel employment_contracts, company_holidays, changelogs, global_settings, sessions, login_attempts, login_logs, audit_logs, portal_applications, kolom yang hilang, serta indeks performa otomatis terbentuk saat deployment.",
+                "Memperluas portal Executive / C-Level dengan menu read-only operasional HR & Finance (/executive/employees, /executive/attendance, /executive/hr-requests, /executive/finance-sync, /executive/requisitions, /superadmin/audit) serta persetujuan penggajian (/executive/payroll) khusus transisi Draft -> Approved."
+            ],
+            "fixed": [
+                "Memperbaiki error 403 Akses Ditolak pada rute /changelogs bagi peran Executive dan seluruh peran terautentikasi di DashboardController::genericPage() (sambil tetap membatasi /changelogs/guide hanya untuk Admin dan Superadmin).",
+                "Memperbaiki crash SQLSTATE[42S02] tabel employment_contracts tidak ditemukan pada halaman /superadmin/contracts dan memindahkan kueri ke ViewHelper::getContractsData()."
+            ],
+            "performance": [
+                "Menghapus DDL per-request (AttendanceController::autoMigrate() di constructor dan ALTER TABLE pada RequisitionController::publish()) serta menghapus SHOW TABLES LIKE 'changelogs' berulang di ViewHelper.",
+                "Menambahkan caching in-memory + SimpleCache (TTL 300 detik) pada ViewHelper::getAllSettings() dengan invalidasi otomatis di SettingsController::set(), AuditLogController::saveGlobalSettings(), dan DashboardController::executeUpdate(), serta menggantikan 25+ kueri global_settings terpisah di app_sidebar.php, hrops/payroll.php, hrops/finance-sync.php, dan employee/finance.php.",
+                "Menghilangkan N+1 query (5N -> 2 kueri batch GROUP BY) pada PayrollController::list() dan menyatukan 4 kueri COUNT(*) menjadi 1 kueri agregat sargable pada AuditLogController::getStats()."
+            ]
+        }
+    },
+    {
         "version": "2.0.1",
         "edition": "enterprise",
         "repo_type": "mono",

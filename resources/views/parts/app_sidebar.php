@@ -5,10 +5,11 @@ $sessRole  = $_SESSION['role'] ?? 'candidate';
 $profilePic = $_SESSION['profile_picture'] ?? null;
 
 $db = \App\Config\Database::getInstance()->getConnection();
-$appName = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_name' LIMIT 1")->fetchColumn() ?: 'siCare';
-$appLogoIcon = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_icon' LIMIT 1")->fetchColumn() ?: 'local_police';
-$appLogoType = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_type' LIMIT 1")->fetchColumn() ?: 'icon';
-$appLogoImage = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_image' LIMIT 1")->fetchColumn() ?: '';
+$allSettings = \App\Services\ViewHelper::getAllSettings();
+$appName = ($allSettings['app_name'] ?? '') ?: 'siCare';
+$appLogoIcon = ($allSettings['app_logo_icon'] ?? '') ?: 'local_police';
+$appLogoType = ($allSettings['app_logo_type'] ?? '') ?: 'icon';
+$appLogoImage = $allSettings['app_logo_image'] ?? '';
 if (isset($_SESSION['user_id'])) {
     $userQuery = $db->prepare("SELECT profile_picture FROM users WHERE id = :id");
     $userQuery->execute(['id' => $_SESSION['user_id']]);
@@ -98,6 +99,13 @@ switch ($sessRole) {
         $menus[] = ['title' => 'Dashboard Analitik', 'icon' => 'analytics', 'link' => '/executive/analytics'];
         $menus[] = ['title' => 'Persetujuan Anggaran', 'icon' => 'request_quote', 'link' => '/executive/budgets'];
         $menus[] = ['title' => 'Persetujuan Mutasi', 'icon' => 'published_with_changes', 'link' => '/executive/approvals'];
+        $menus[] = ['title' => 'Persetujuan Rekrutmen', 'icon' => 'assignment_turned_in', 'link' => '/executive/requisitions'];
+        $menus[] = ['title' => 'Persetujuan Payroll', 'icon' => 'payments', 'link' => '/executive/payroll'];
+        $menus[] = ['title' => 'Data Karyawan', 'icon' => 'groups', 'link' => '/executive/employees'];
+        $menus[] = ['title' => 'Laporan Absensi', 'icon' => 'fact_check', 'link' => '/executive/attendance'];
+        $menus[] = ['title' => 'Cuti & Reimbursement', 'icon' => 'event_note', 'link' => '/executive/hr-requests'];
+        $menus[] = ['title' => 'Sinkronisasi Finance', 'icon' => 'sync_alt', 'link' => '/executive/finance-sync'];
+        $menus[] = ['title' => 'Audit Log & Security', 'icon' => 'security', 'link' => '/superadmin/audit'];
         $menus[] = ['title' => 'Analitik Refleksi', 'icon' => 'psychology', 'link' => '/executive/reflection'];
         break;
     case 'superadmin':

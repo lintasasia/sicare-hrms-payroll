@@ -4,6 +4,24 @@ All public releases of the siCare HRMS Payroll system are listed here.
 
 ---
 
+## Version stg-26.12.00001 (Enterprise) - Mono
+*Compiled Date: 2026-12-10 | Migration: fix/backend-issues -> stg (pre-release; final release on pro) | Alias: Auto-Healing Schema, Executive Portal Expansion & DB Optimization*
+
+### Added
+- Menambahkan `App\Config\SchemaHealer` (auto-healing skema database sekali per versi rilis via `storage/framework/cache/schema_v26_12_00001.flag`, 0 DDL pada request normal) dan migrasi `2026_12_10_000015_add_employment_contracts_and_indexes.php` untuk `employment_contracts`, `company_holidays`, `changelogs`, `global_settings`, `sessions`, `login_attempts`, `login_logs`, `audit_logs`, `portal_applications`, kolom hilang pada `users`/`employee_attendance`/`job_requisitions`, serta indeks performa.
+- Memperluas menu portal **Executive / C-Level** (`app_sidebar.php`, `DashboardController`): akses read-only ke Data Karyawan (`/executive/employees`), Laporan Absensi (`/executive/attendance`), Ringkasan Cuti & Reimbursement (`/executive/hr-requests`), Sinkronisasi Finance (`/executive/finance-sync`), Persetujuan Rekrutmen (`/executive/requisitions`), Audit Log & Security (`/superadmin/audit`), serta **Persetujuan Payroll** (`/executive/payroll` khusus transisi `Draft -> Approved`).
+
+### Fixed
+- Memperbaiki HTTP 403 pada `/changelogs` untuk peran `executive` dan seluruh pengguna terautentikasi di `DashboardController::genericPage()`, dengan tetap menjaga `/changelogs/guide` khusus `admin` & `superadmin`.
+- Memperbaiki fatal error `SQLSTATE[42S02]` tabel `employment_contracts` tidak ditemukan pada `/superadmin/contracts` serta memindahkan akses datanya ke `ViewHelper::getContractsData()`.
+
+### Performance
+- Menghilangkan DDL per-request pada `AttendanceController::__construct()` dan `RequisitionController::publish()`.
+- Menambahkan caching `ViewHelper::getAllSettings()` (static + `SimpleCache` 300s dengan invalidasi pada write settings) dan menggantikan kueri `global_settings` berulang di `app_sidebar.php`, `hrops/payroll.php`, `hrops/finance-sync.php`, `employee/finance.php`, `AttendanceController`, dan `PayrollController`.
+- Menghilangkan N+1 (`5N -> 2` kueri batch `GROUP BY`) di `PayrollController::list()` dan menggabungkan 4 kueri statistik menjadi 1 kueri sargable di `AuditLogController::getStats()`.
+
+---
+
 ## Version 2.0.1 (Enterprise) - Mono
 *Compiled Date: 2026-12-09 | Migration: stg -> production*
 
