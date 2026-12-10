@@ -471,7 +471,7 @@ window.saveApp = function(event) {
     const formData = new FormData(form);
     formData.append('is_active', document.getElementById('app_is_active').checked ? '1' : '0');
     
-    const jwtToken = getCookie('jwt_token') || '<?= $_SESSION['jwt_token'] ?? '' ?>';
+    const jwtToken = window.jwtToken || '<?= $_SESSION['jwt_token'] ?? '' ?>' || getCookie('jwt_token');
     
     fetch('/admin/apps/save', {
         method: 'POST',
@@ -528,7 +528,7 @@ window.deleteApp = function(id, name) {
             formData.append('id', id);
             formData.append('csrf_token', window.csrfToken || '<?= csrf_token() ?>');
             
-            const jwtToken = getCookie('jwt_token') || '<?= $_SESSION['jwt_token'] ?? '' ?>';
+            const jwtToken = window.jwtToken || '<?= $_SESSION['jwt_token'] ?? '' ?>' || getCookie('jwt_token');
             
             fetch('/admin/apps/delete', {
                 method: 'POST',

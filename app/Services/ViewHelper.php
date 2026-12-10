@@ -1213,7 +1213,19 @@ class ViewHelper {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
-        if (isset($_SESSION["user_id"]) && empty($_SESSION["jwt_token"])) {
+        if (!isset($_SESSION["user_id"])) {
+            return;
+        }
+
+        $needsNewToken = empty($_SESSION["jwt_token"]);
+        if (!$needsNewToken) {
+            $payload = JwtHelper::validateToken((string)$_SESSION["jwt_token"]);
+            if (!$payload || empty($payload["user_id"]) || (string)$payload["user_id"] !== (string)$_SESSION["user_id"]) {
+                $needsNewToken = true;
+            }
+        }
+
+        if ($needsNewToken) {
             $user = self::getUserProfile($_SESSION["user_id"]);
             if ($user) {
                 $jwtPayload = [
@@ -1222,7 +1234,29 @@ class ViewHelper {
                     "email" => $user["email"] ?? '',
                     "role" => $user["role"] ?? ''
                 ];
-                $_SESSION["jwt_token"] = JwtHelper::createToken($jwtPayload);
+                try {
+                    $jwtToken = JwtHelper::createToken($jwtPayload);
+                    $_SESSION["jwt_token"] = $jwtToken;
+                    if (PHP_SAPI !== 'cli' && !headers_sent()) {
+                        $isSecure = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off')
+                            || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+                        if (PHP_VERSION_ID >= 70300) {
+                            setcookie("jwt_token", $jwtToken, [
+                                "expires" => time() + 604800,
+                                "path" => "/",
+                                "domain" => "",
+                                "secure" => $isSecure,
+                                "httponly" => false,
+                                "samesite" => "Lax"
+                            ]);
+                        } else {
+                            setcookie("jwt_token", $jwtToken, time() + 604800, "/; SameSite=Lax", "", $isSecure, false);
+                        }
+                    }
+                } catch (\Throwable $e) {
+                    error_log('ViewHelper::ensureJwtToken failed: ' . $e->getMessage());
+                    unset($_SESSION["jwt_token"]);
+                }
             }
         }
     }
