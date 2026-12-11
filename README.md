@@ -1,7 +1,7 @@
 # siCare — Sistem Informasi Manajemen Karyawan & Payroll (HRMS)
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Version-2.0.1-indigo" alt="Version 2.0.1">
+  <img src="https://img.shields.io/badge/Version-26.12.00002-indigo" alt="Version 26.12.00002">
   <img src="https://img.shields.io/badge/Platform-Web-blue" alt="Platform Web">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License MIT">
   <img src="https://img.shields.io/badge/Lintas%20Asia-Ecosystem-orange" alt="Lintas Asia Ecosystem">

@@ -279,7 +279,52 @@ class RecruitmentController {
 
         $letterPath = null;
         $templateChoice = $_POST['template_choice'] ?? '';
-        if ($templateChoice === 'mou' && file_exists(__DIR__ . '/../../public/uploads/templates/mou_template.pdf')) {
+
+        if ($templateChoice === 'dynamic') {
+            $templateId = trim((string)($_POST['template_id'] ?? ''));
+            if ($templateId !== '') {
+                try {
+                    $dbTpl = $this->getDb();
+                    \App\Services\LegalDocumentService::ensureDefaultSeeds($dbTpl);
+                    $stmtAppInfo = $dbTpl->prepare("
+                        SELECT ja.candidate_name, ja.candidate_email, ja.candidate_phone,
+                               r.title AS job_title, d.name AS department_name
+                        FROM job_applications ja
+                        LEFT JOIN job_requisitions r ON ja.requisition_id = r.id
+                        LEFT JOIN departments d ON r.department_id = d.id
+                        WHERE ja.id = ? LIMIT 1
+                    ");
+                    $stmtAppInfo->execute([$appId]);
+                    $appRow = $stmtAppInfo->fetch(PDO::FETCH_ASSOC) ?: [];
+
+                    $selectedClauses = $_POST['selected_clauses'] ?? [];
+                    if (!is_array($selectedClauses)) $selectedClauses = [];
+                    $clauseOverrides = $_POST['clause_overrides'] ?? [];
+                    if (!is_array($clauseOverrides)) $clauseOverrides = [];
+
+                    $generated = \App\Services\LegalDocumentService::generateOfferPdf(
+                        $dbTpl,
+                        $templateId,
+                        $appRow,
+                        [
+                            'offered_salary'   => $salary,
+                            'start_date'       => trim((string)($_POST['start_date'] ?? '')),
+                            'end_date'         => trim((string)($_POST['end_date'] ?? '')),
+                            'probation_months' => trim((string)($_POST['probation_months'] ?? '3')),
+                            'work_location'    => trim((string)($_POST['work_location'] ?? 'Kantor Pusat')),
+                        ],
+                        $selectedClauses,
+                        $clauseOverrides,
+                        trim((string)($_POST['custom_notes'] ?? ''))
+                    );
+                    if ($generated && !empty($generated['path'])) {
+                        $letterPath = $generated['path'];
+                    }
+                } catch (Exception $e) {
+                    error_log('Dynamic offer generation error: ' . $e->getMessage());
+                }
+            }
+        } elseif ($templateChoice === 'mou' && file_exists(__DIR__ . '/../../public/uploads/templates/mou_template.pdf')) {
             $uploadDir = __DIR__ . '/../../public/uploads/offerings/';
             if (!file_exists($uploadDir)) mkdir($uploadDir, 0755, true);
             $filename = 'mou_offer_' . time() . '_' . mt_rand(1000, 9999) . '.pdf';

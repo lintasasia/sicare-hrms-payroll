@@ -978,6 +978,16 @@ try {
         $db->exec("ALTER TABLE job_interviews ADD COLUMN IF NOT EXISTS score_cultural_fit INT NULL AFTER score_communication");
     } catch (\Exception $e) {}
 
+    // Ensure employment_contracts, missing columns, and performance indexes via SchemaHealer
+    if (class_exists('\\App\\Config\\SchemaHealer')) {
+        \App\Config\SchemaHealer::resetProcessCache();
+        $healerFlag = \App\Config\SchemaHealer::getFlagPath();
+        if (is_file($healerFlag)) {
+            @unlink($healerFlag);
+        }
+        \App\Config\SchemaHealer::ensure($db);
+    }
+
     $createJobOffersQuery = "
         CREATE TABLE IF NOT EXISTS job_offers (
             id CHAR(36) PRIMARY KEY,

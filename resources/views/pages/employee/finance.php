@@ -23,21 +23,22 @@ $sessName  = $_SESSION['name'] ?? 'Alex Rivera';
 $sessEmail = $_SESSION['email'] ?? 'alex.rivera@example.com';
 $sessRole  = $_SESSION['role'] ?? 'employee';
 
-// Fetch dynamic user data from DB
+// Fetch dynamic user data from DB and cached settings
 $db = \App\Config\Database::getInstance()->getConnection();
-$companyName = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_company_name' LIMIT 1")->fetchColumn() ?: 'PT SI CARE ENTERPRISE';
+$allSettings = \App\Services\ViewHelper::getAllSettings();
+$companyName = ($allSettings['app_company_name'] ?? '') ?: 'PT SI CARE ENTERPRISE';
 $companyNameForStamp = $companyName;
 if (stripos($companyName, 'Mango') !== false) {
     $companyNameForStamp = 'PT. MANGO TEKNUSA INOVASI';
 }
-$appName = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_name' LIMIT 1")->fetchColumn() ?: 'siCare';
-$appLogoIcon = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_icon' LIMIT 1")->fetchColumn() ?: 'local_police';
-$appLogoType = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_type' LIMIT 1")->fetchColumn() ?: 'icon';
-$appLogoImage = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_image' LIMIT 1")->fetchColumn() ?: '';
+$appName = ($allSettings['app_name'] ?? '') ?: 'siCare';
+$appLogoIcon = ($allSettings['app_logo_icon'] ?? '') ?: 'local_police';
+$appLogoType = ($allSettings['app_logo_type'] ?? '') ?: 'icon';
+$appLogoImage = $allSettings['app_logo_image'] ?? '';
 
-$bpjsTkPct = (float)($db->query("SELECT `value` FROM global_settings WHERE `key` = 'payroll_bpjs_tk_pct' LIMIT 1")->fetchColumn() ?: 2);
-$bpjsKesPct = (float)($db->query("SELECT `value` FROM global_settings WHERE `key` = 'payroll_bpjs_kes_pct' LIMIT 1")->fetchColumn() ?: 1);
-$pph21Pct = (float)($db->query("SELECT `value` FROM global_settings WHERE `key` = 'payroll_pph21_pct' LIMIT 1")->fetchColumn() ?: 2.5);
+$bpjsTkPct = (float)(($allSettings['payroll_bpjs_tk_pct'] ?? '') ?: 2);
+$bpjsKesPct = (float)(($allSettings['payroll_bpjs_kes_pct'] ?? '') ?: 1);
+$pph21Pct = (float)(($allSettings['payroll_pph21_pct'] ?? '') ?: 2.5);
 
 // Fetch HR Director (Hiring Manager of HR department) dynamically, fallback to Zanuba Arifatul Khafsoh
 $hrQuery = $db->query("
@@ -131,7 +132,7 @@ foreach ($approvedPayrolls as $record) {
     // Calculate dynamic working days count
     $workingDaysCount = 22; // default
     $weeklyHolidays = ['Sat', 'Sun'];
-    $val = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'weekly_holidays' LIMIT 1")->fetchColumn();
+    $val = $allSettings['weekly_holidays'] ?? '';
     if (!empty($val)) {
         $weeklyHolidays = array_filter(array_map('trim', explode(',', $val)));
     }
@@ -244,8 +245,8 @@ foreach ($approvedPayrolls as $record) {
         $alpaDeduction = ($record['base_salary'] / $workingDaysCount) * $alpaDays;
     }
     $latePenalty = 50000.0;
-    $latePenaltyVal = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'payroll_late_deduction' LIMIT 1")->fetchColumn();
-    if ($latePenaltyVal !== false && $latePenaltyVal !== null) {
+    $latePenaltyVal = $allSettings['payroll_late_deduction'] ?? null;
+    if ($latePenaltyVal !== null && $latePenaltyVal !== '') {
         $latePenalty = (float)$latePenaltyVal;
     }
     $lateDeduction = $lateDays * $latePenalty;

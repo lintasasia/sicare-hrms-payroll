@@ -7,7 +7,7 @@ use PDO;
 
 class EmployeeMasterController {
     
-    private function checkAccess(bool $requireCsrf = false, bool $allowHiringManager = false) {
+    private function checkAccess(bool $requireCsrf = false, bool $allowHiringManager = false, bool $allowExecutive = false) {
         // Safe session start: only start if not already active
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
@@ -22,6 +22,9 @@ class EmployeeMasterController {
         $allowedRoles = ['hr_ops', 'superadmin', 'admin'];
         if ($allowHiringManager) {
             $allowedRoles[] = 'hiring_manager';
+        }
+        if ($allowExecutive) {
+            $allowedRoles[] = 'executive';
         }
         $allowed = in_array($role, $allowedRoles, true);
         if (!$allowed) {
@@ -86,7 +89,7 @@ class EmployeeMasterController {
     }
 
     public function list() {
-        $this->checkAccess(false, true);
+        $this->checkAccess(false, true, true);
         header('Content-Type: application/json');
         
         try {

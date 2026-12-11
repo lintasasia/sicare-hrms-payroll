@@ -562,6 +562,21 @@ if ($method === 'POST' && $path === 'auth/login') {
 } elseif ($method === 'POST' && $path === 'recruiter/offerings/send') {
     app(\App\Controllers\RecruitmentController::class)->sendOffer();
     exit;
+} elseif ($method === 'GET' && $path === 'superadmin/contracts/templates') {
+    app(\App\Controllers\ContractTemplateController::class)->listTemplates();
+    exit;
+} elseif ($method === 'POST' && $path === 'superadmin/contracts/template/save') {
+    app(\App\Controllers\ContractTemplateController::class)->saveTemplate();
+    exit;
+} elseif ($method === 'POST' && $path === 'superadmin/contracts/clause/save') {
+    app(\App\Controllers\ContractTemplateController::class)->saveClause();
+    exit;
+} elseif ($method === 'POST' && $path === 'superadmin/contracts/clause/delete') {
+    app(\App\Controllers\ContractTemplateController::class)->deleteClause();
+    exit;
+} elseif ($method === 'POST' && $path === 'superadmin/contracts/regenerate-masters') {
+    app(\App\Controllers\ContractTemplateController::class)->regenerateMasters();
+    exit;
 } elseif ($method === 'POST' && $path === 'candidate/offerings/respond') {
     app(\App\Controllers\RecruitmentController::class)->respondOffer();
     exit;

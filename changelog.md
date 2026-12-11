@@ -4,6 +4,30 @@ All public releases of the siCare HRMS Payroll system are listed here.
 
 ---
 
+## Version stg-26.12.00002 (Enterprise) - Mono
+*Compiled Date: 2026-12-10 | Migration: stg -> pro | Alias: Schema Auto-Healing, Dynamic Legal PDF Generator, Executive Portal & DB Optimization*
+
+### Added
+- Menambahkan `App\Config\SchemaHealer` (auto-healing skema database idempoten sekali per versi rilis via `storage/framework/cache/schema_v26_12_00002.flag`, 0 DDL pada request normal) dan migrasi `2026_12_10_000015_add_employment_contracts_and_indexes.php` serta `2026_12_10_000016_create_legal_document_templates.php`.
+- Menambahkan generator dokumen legal dinamis berbasis `dompdf/dompdf` (`App\Services\LegalDocumentService` & `ContractTemplateController`) beserta editor Master Template & Poin/Pasal Dinamis pada `/superadmin/contracts` dengan auto-regenerate `public/uploads/templates/contract_template.pdf` & `mou_template.pdf`.
+- Memperluas menu portal **Executive / C-Level** (`app_sidebar.php`, `DashboardController`): akses read-only ke Data Karyawan (`/executive/employees`), Laporan Absensi (`/executive/attendance`), Ringkasan Cuti & Reimbursement (`/executive/hr-requests`), Sinkronisasi Finance (`/executive/finance-sync`), Persetujuan Rekrutmen (`/executive/requisitions`), Audit Log & Security (`/superadmin/audit`), serta **Persetujuan Payroll** (`/executive/payroll` khusus transisi `Draft -> Approved`).
+
+### Changed
+- Memperbarui `/recruiter/offerings` (`RecruitmentController::sendOffer()`) agar rekruter dapat memilih template dinamis HR, mengisi variabel posisi, mencentang/mengubah isi pasal khusus kandidat, serta men-generate PDF penawaran/kontrak secara otomatis.
+- Memindahkan kueri data kontrak pada `/superadmin/contracts` ke `ViewHelper::getContractsData()` dan menambahkan `ViewHelper::getExecutiveHrRequestsData()`.
+
+### Fixed
+- Memperbaiki HTTP 403 pada `/changelogs` untuk peran `executive` dan seluruh pengguna terautentikasi di `DashboardController::genericPage()`, dengan tetap menjaga `/changelogs/guide` khusus `admin` & `superadmin`.
+- Memperbaiki fatal error `SQLSTATE[42S02]` tabel `employment_contracts` tidak ditemukan pada `/superadmin/contracts` dan error 404 pada pratinjau template kontrak/MOU.
+- Memastikan `AttendanceController::correct()` memblokir akses mutasi dari role `executive` serta memperbaiki redirect pemilih tanggal pada `/executive/attendance`.
+
+### Performance
+- Menghilangkan DDL per-request pada `AttendanceController::__construct()` dan `RequisitionController::publish()`.
+- Menambahkan caching `ViewHelper::getAllSettings()` (static + `SimpleCache` 300s dengan invalidasi pada write settings) dan menggantikan kueri `global_settings` berulang di `app_sidebar.php`, `hrops/payroll.php`, `hrops/finance-sync.php`, `employee/finance.php`, `AttendanceController`, dan `PayrollController`.
+- Menghilangkan N+1 (`5N -> 2` kueri batch `GROUP BY`) di `PayrollController::list()` dan menggabungkan 4 kueri statistik menjadi 1 kueri sargable di `AuditLogController::getStats()`.
+
+---
+
 ## Version 2.0.1 (Enterprise) - Mono
 *Compiled Date: 2026-12-09 | Migration: stg -> production*
 

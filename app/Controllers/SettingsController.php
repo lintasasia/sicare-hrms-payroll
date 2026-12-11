@@ -56,6 +56,7 @@ class SettingsController {
             "INSERT INTO global_settings (`key`, `value`) VALUES (:key, :value)
              ON DUPLICATE KEY UPDATE `value` = :value2, updated_at = NOW()"
         )->execute(['key' => $key, 'value' => $value, 'value2' => $value]);
+        \App\Services\ViewHelper::clearSettingsCache();
     }
 
     /**

@@ -66,7 +66,7 @@ class NotificationController {
 
         $workEndTime = $settings['work_end_time'] ?? '21:00';
         $workMinEndTime = $settings['work_min_end_time'] ?? '15:00';
-        $minEndEnabled = ($settings['work_min_end_time_enabled'] ?? 'false') === 'true';
+        $minEndEnabled = ($settings['work_min_end_time_enabled'] ?? 'true') === 'true';
 
         // 2. Fetch today's attendance for the user
         $today = date('Y-m-d');

@@ -77,6 +77,13 @@ Seluruh navigasi menu di sidebar didefinisikan secara terpusat di [`resources/vi
 - Dashboard Analitik (`/executive/analytics`)
 - Persetujuan Anggaran (`/executive/budgets`)
 - Persetujuan Mutasi (`/executive/approvals`)
+- Persetujuan Rekrutmen (`/executive/requisitions`)
+- Persetujuan Payroll (`/executive/payroll` — *khusus transisi `Draft -> Approved`*)
+- Data Karyawan (`/executive/employees` — *read-only*)
+- Laporan Absensi (`/executive/attendance` — *read-only*)
+- Cuti & Reimbursement (`/executive/hr-requests` — *read-only*)
+- Sinkronisasi Finance (`/executive/finance-sync` — *read-only*)
+- Audit Log & Security (`/superadmin/audit` — *read-only*)
 - Analitik Refleksi (`/executive/reflection`)
 
 #### `superadmin`

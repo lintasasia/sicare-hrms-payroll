@@ -1,5 +1,34 @@
 [
     {
+        "version": "stg-26.12.00002",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-10",
+        "migration_level": "stg -> pro",
+        "alias_name": "Schema Auto-Healing, Dynamic Legal PDF Generator, Executive Portal & DB Optimization",
+        "summary": {
+            "added": [
+                "Menambahkan App\\Config\\SchemaHealer (version-gated auto-healing sekali per rilis 26.12.00002 melalui storage/framework/cache/schema_v26_12_00002.flag) dan migrasi 2026_12_10_000015_add_employment_contracts_and_indexes.php serta 2026_12_10_000016_create_legal_document_templates.php untuk menjamin tabel employment_contracts, legal_document_templates, legal_document_clauses, company_holidays, changelogs, global_settings, sessions, login_attempts, login_logs, audit_logs, portal_applications, kolom yang hilang, serta indeks performa otomatis terbentuk saat deployment tanpa menimpa data production.",
+                "Menambahkan generator dokumen legal dinamis berbasis DomPDF (App\\Services\\LegalDocumentService & ContractTemplateController) beserta editor Master Template & Poin/Pasal Dinamis di /superadmin/contracts (PKWT, PKWTT, Magang, MOU) dengan auto-regenerate PDF master (contract_template.pdf & mou_template.pdf).",
+                "Memperluas portal Executive / C-Level dengan menu read-only operasional HR & Finance (/executive/employees, /executive/attendance, /executive/hr-requests, /executive/finance-sync, /executive/requisitions, /superadmin/audit) serta persetujuan penggajian (/executive/payroll) khusus transisi Draft -> Approved."
+            ],
+            "changed": [
+                "Memperbarui modal Terbitkan Offering Letter di /recruiter/offerings (RecruitmentController::sendOffer()) agar rekruter dapat memilih template dinamis HR, mengisi variabel posisi (tanggal mulai/selesai, masa probation, lokasi kerja), mencentang/mengubah teks pasal per kandidat, dan men-generate PDF resmi secara otomatis.",
+                "Memindahkan kueri data kontrak pada /superadmin/contracts ke ViewHelper::getContractsData() serta menambahkan ViewHelper::getExecutiveHrRequestsData()."
+            ],
+            "fixed": [
+                "Memperbaiki error 403 Akses Ditolak pada rute /changelogs bagi peran Executive dan seluruh peran terautentikasi di DashboardController::genericPage() (sambil tetap membatasi /changelogs/guide hanya untuk Admin dan Superadmin).",
+                "Memperbaiki crash SQLSTATE[42S02] tabel employment_contracts tidak ditemukan pada halaman /superadmin/contracts serta error 404 pada pratinjau template kontrak/MOU.",
+                "Memastikan AttendanceController::correct() memblokir akses mutasi dari role executive dan memperbaiki redirect pemilih tanggal di /executive/attendance."
+            ],
+            "performance": [
+                "Menghapus DDL per-request (AttendanceController::autoMigrate() di constructor dan ALTER TABLE pada RequisitionController::publish()) serta menghapus SHOW TABLES LIKE 'changelogs' berulang di ViewHelper.",
+                "Menambahkan caching in-memory + SimpleCache (TTL 300 detik) pada ViewHelper::getAllSettings() dengan invalidasi otomatis di SettingsController::set(), AuditLogController::saveGlobalSettings(), dan DashboardController::executeUpdate(), serta menggantikan 25+ kueri global_settings terpisah di app_sidebar.php, hrops/payroll.php, hrops/finance-sync.php, dan employee/finance.php.",
+                "Menghilangkan N+1 query (5N -> 2 kueri batch GROUP BY) pada PayrollController::list() dan menyatukan 4 kueri COUNT(*) menjadi 1 kueri agregat sargable pada AuditLogController::getStats()."
+            ]
+        }
+    },
+    {
         "version": "2.0.1",
         "edition": "enterprise",
         "repo_type": "mono",

@@ -3,18 +3,20 @@
 if (session_status() === PHP_SESSION_NONE) session_start();
 
 $db = \App\Config\Database::getInstance()->getConnection();
-$companyName = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_company_name' LIMIT 1")->fetchColumn() ?: 'PT SI CARE ENTERPRISE';
+$allSettings = \App\Services\ViewHelper::getAllSettings();
+$isExecutiveRole = (($_SESSION['role'] ?? '') === 'executive');
+$companyName = ($allSettings['app_company_name'] ?? '') ?: 'PT SI CARE ENTERPRISE';
 $companyNameForStamp = $companyName;
 if (stripos($companyName, 'Mango') !== false) {
     $companyNameForStamp = 'PT. MANGO TEKNUSA INOVASI';
 }
-$appName = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_name' LIMIT 1")->fetchColumn() ?: 'siCare';
-$appLogoIcon = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_icon' LIMIT 1")->fetchColumn() ?: 'local_police';
-$appLogoType = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_type' LIMIT 1")->fetchColumn() ?: 'icon';
-$appLogoImage = $db->query("SELECT `value` FROM global_settings WHERE `key` = 'app_logo_image' LIMIT 1")->fetchColumn() ?: '';
-$bpjsTkPct = (float)($db->query("SELECT `value` FROM global_settings WHERE `key` = 'payroll_bpjs_tk_pct' LIMIT 1")->fetchColumn() ?: 2);
-$bpjsKesPct = (float)($db->query("SELECT `value` FROM global_settings WHERE `key` = 'payroll_bpjs_kes_pct' LIMIT 1")->fetchColumn() ?: 1);
-$pph21Pct = (float)($db->query("SELECT `value` FROM global_settings WHERE `key` = 'payroll_pph21_pct' LIMIT 1")->fetchColumn() ?: 2.5);
+$appName = ($allSettings['app_name'] ?? '') ?: 'siCare';
+$appLogoIcon = ($allSettings['app_logo_icon'] ?? '') ?: 'local_police';
+$appLogoType = ($allSettings['app_logo_type'] ?? '') ?: 'icon';
+$appLogoImage = $allSettings['app_logo_image'] ?? '';
+$bpjsTkPct = (float)(($allSettings['payroll_bpjs_tk_pct'] ?? '') ?: 2);
+$bpjsKesPct = (float)(($allSettings['payroll_bpjs_kes_pct'] ?? '') ?: 1);
+$pph21Pct = (float)(($allSettings['payroll_pph21_pct'] ?? '') ?: 2.5);
 
 // Fetch HR Director (Hiring Manager of HR department) dynamically, fallback to Zanuba Arifatul Khafsoh
 $hrQuery = $db->query("
@@ -147,7 +149,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
             <p class="text-on-surface-variant font-medium text-sm">Kelola draf payroll karyawan, adjust bonus, verifikasi reimbursement, dan proses pembayaran gaji.</p>
         </div>
         <div class="flex items-center gap-3">
-            <a href="/hrops/finance-sync" data-spa class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-surface-container-lowest border border-primary/20 text-primary hover:bg-primary/5 rounded-xl text-xs font-bold transition-all shadow-sm">
+            <a href="<?= $isExecutiveRole ? '/executive/finance-sync' : '/hrops/finance-sync' ?>" data-spa class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-surface-container-lowest border border-primary/20 text-primary hover:bg-primary/5 rounded-xl text-xs font-bold transition-all shadow-sm">
                 <span class="material-symbols-outlined text-sm">sync_alt</span>
                 Sinkronisasi Finance
             </a>
@@ -156,10 +158,17 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                     class="bg-surface-container-lowest border border-outline-variant/30 text-on-surface text-sm rounded-xl pl-4 pr-10 py-2.5 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all font-semibold"
                     onchange="window.loadPayrollData()" />
             </div>
+            <?php if (!$isExecutiveRole): ?>
             <button onclick="window.generatePayroll()" class="inline-flex items-center gap-1.5 px-4 py-2.5 bg-primary hover:bg-blue-900 text-white rounded-xl text-xs font-bold transition-all shadow-[0_4px_12px_rgba(0,6,102,0.15)] hover:shadow-[0_6px_16px_rgba(0,6,102,0.25)]">
                 <span class="material-symbols-outlined text-sm">autorenew</span>
                 Generate Payroll
             </button>
+            <?php else: ?>
+            <span class="inline-flex items-center gap-1.5 px-3 py-2 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl text-xs font-bold">
+                <span class="material-symbols-outlined text-sm">verified_user</span>
+                Mode Persetujuan Eksekutif
+            </span>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -533,6 +542,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
 <!-- DYNAMIC PRINT AREA CREATED VIA JS -->
 
 <script>
+    const isExecutiveRole = <?= $isExecutiveRole ? 'true' : 'false' ?>;
     let payrollData = [];
 
     // Helper to fetch and handle errors gracefully
@@ -704,7 +714,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                 <td class="p-4 text-right font-mono text-gray-650">${window.formatIDR(p.tunj_jabatan)}</td>
                 <td class="p-4 text-right font-mono text-gray-650">${window.formatIDR(flatTunj)}</td>
                 <td class="p-4 text-right font-mono">
-                    ${isDraft 
+                    ${(isDraft && !isExecutiveRole)
                         ? `<input type="text" class="input-bonus w-full bg-surface-container-low border border-outline-variant/30 text-on-surface text-right py-1 px-2.5 rounded-lg focus:outline-none" 
                              value="${formattedBonus}" onchange="window.updateBonus('${safePid}', this)"
                              oninput="this.value = this.value.replace(/[^0-9]/g, '').replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');" />`
@@ -712,7 +722,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                     }
                 </td>
                 <td class="p-4 text-right font-mono">
-                    ${isDraft 
+                    ${(isDraft && !isExecutiveRole)
                         ? `<input type="text" class="input-bonus w-full bg-surface-container-low border border-outline-variant/30 text-on-surface text-right py-1 px-2.5 rounded-lg focus:outline-none" 
                              value="${formattedOvertime}" onchange="window.updateOvertime('${safePid}', this)"
                              oninput="this.value = this.value.replace(/[^0-9]/g, '').replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');" />`
@@ -722,7 +732,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                 <td class="p-4 text-right font-mono text-emerald-700">+${window.formatIDR(p.reimbursement)}</td>
                 <td class="p-4 text-right font-mono text-red-600">-${window.formatIDR(deductions)}</td>
                 <td class="p-4 text-right font-mono text-red-600">
-                    ${isDraft 
+                    ${(isDraft && !isExecutiveRole)
                         ? `<input type="text" class="input-bonus w-full bg-surface-container-low border border-outline-variant/30 text-red-600 text-right py-1 px-2.5 rounded-lg focus:outline-none" 
                              value="${formattedOtherDeduction}" onchange="window.updateOtherDeduction('${safePid}', this)"
                              oninput="this.value = this.value.replace(/[^0-9]/g, '').replace(/\\B(?=(\\d{3})+(?!\\d))/g, ',');" />`
@@ -749,13 +759,13 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
                                     class="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors flex items-center justify-center">
                                     <span class="material-symbols-outlined text-[17px] font-bold">verified</span>
                                 </button>
-                                <button onclick="window.deletePayrollDraft('${p.id}')" title="Hapus Draf"
+                                ${!isExecutiveRole ? `<button onclick="window.deletePayrollDraft('${p.id}')" title="Hapus Draf"
                                     class="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors flex items-center justify-center">
                                     <span class="material-symbols-outlined text-[17px] font-bold">delete</span>
-                                </button>`
+                                </button>` : ''}`
                             : ''
                         }
-                        ${p.status === 'Approved'
+                        ${(p.status === 'Approved' && !isExecutiveRole)
                             ? `<button onclick="window.updateSingleStatus('${p.id}', 'Paid')" title="Mark as Paid"
                                     class="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors flex items-center justify-center">
                                     <span class="material-symbols-outlined text-[17px] font-bold">payments</span>
@@ -808,7 +818,7 @@ $hrDirectorTitle = $hrDirectorData ? ($hrDirectorData['job_title'] ?? 'HR Operat
             if (hasDrafts) btnApproveAll.classList.remove('hidden');
             else btnApproveAll.classList.add('hidden');
 
-            if (hasApproved) btnPayAll.classList.remove('hidden');
+            if (hasApproved && !isExecutiveRole) btnPayAll.classList.remove('hidden');
             else btnPayAll.classList.add('hidden');
         } else {
             selectedBadge.classList.add('hidden');

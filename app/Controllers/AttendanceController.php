@@ -25,7 +25,7 @@ class AttendanceController {
         'work_min_start_time'=> '06:00',
         'work_min_start_time_enabled' => 'true',
         'work_min_end_time'  => '15:00',
-        'work_min_end_time_enabled' => 'false',
+        'work_min_end_time_enabled' => 'true',
         'work_end_time'      => '17:00',
         'grace_period_min'   => 10,
         'office_wifi_prefix' => '192.168.10.',
@@ -36,7 +36,6 @@ class AttendanceController {
 
     public function __construct(?\PDO $db = null) {
         $this->db  = $db ?? \App\Config\Database::getInstance()->getConnection();
-        $this->autoMigrate();
         $this->cfg = $this->loadSettings();
     }
 
@@ -130,10 +129,8 @@ class AttendanceController {
     // ── load settings from DB ─────────────────────────────────────────────
     private function loadSettings(): array {
         try {
-            $rows = $this->db->query("SELECT `key`, `value` FROM global_settings")->fetchAll();
-            $s = self::DEFAULTS;
-            foreach ($rows as $r) { $s[$r['key']] = $r['value']; }
-            return $s;
+            $all = \App\Services\ViewHelper::getAllSettings();
+            return array_merge(self::DEFAULTS, $all);
         } catch (Exception $e) {
             return self::DEFAULTS;
         }
@@ -491,7 +488,7 @@ class AttendanceController {
         */
 
         // Enforce minimal clock-out time if enabled
-        $minEndEnabled = ($this->cfg['work_min_end_time_enabled'] ?? 'false') === 'true';
+        $minEndEnabled = ($this->cfg['work_min_end_time_enabled'] ?? 'true') === 'true';
         if ($minEndEnabled) {
             $minEndStr = $this->cfg['work_min_end_time'] ?? '15:00';
             [$minH, $minM] = array_map('intval', explode(':', $minEndStr));
@@ -786,7 +783,7 @@ class AttendanceController {
         header('Content-Type: application/json');
         if (session_status() === PHP_SESSION_NONE) session_start();
 
-        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin'])) {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'], ['hr_ops', 'hiring_manager', 'admin', 'superadmin', 'executive'])) {
             echo json_encode(['success' => false, 'message' => 'Akses ditolak. Otoritas manajemen diperlukan.']);
             return;
         }

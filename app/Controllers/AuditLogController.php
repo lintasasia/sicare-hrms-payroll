@@ -123,10 +123,19 @@ class AuditLogController {
         $this->authorize();
         header('Content-Type: application/json; charset=utf-8');
 
-        $totalLogs = $this->db->query("SELECT COUNT(*) FROM audit_logs")->fetchColumn();
-        $todayLogs = $this->db->query("SELECT COUNT(*) FROM audit_logs WHERE DATE(created_at) = CURDATE()")->fetchColumn();
-        $weekLogs = $this->db->query("SELECT COUNT(*) FROM audit_logs WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)")->fetchColumn();
-        $activeUsers = $this->db->query("SELECT COUNT(DISTINCT user_id) FROM audit_logs WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")->fetchColumn();
+        $statsRow = $this->db->query("
+            SELECT
+                COUNT(*) AS total_logs,
+                SUM(CASE WHEN created_at >= CURDATE() THEN 1 ELSE 0 END) AS today_logs,
+                SUM(CASE WHEN created_at >= DATE_SUB(CURDATE(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) AS week_logs,
+                COUNT(DISTINCT CASE WHEN created_at >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) THEN user_id END) AS active_users
+            FROM audit_logs
+        ")->fetch(PDO::FETCH_ASSOC);
+
+        $totalLogs = $statsRow['total_logs'] ?? 0;
+        $todayLogs = $statsRow['today_logs'] ?? 0;
+        $weekLogs = $statsRow['week_logs'] ?? 0;
+        $activeUsers = $statsRow['active_users'] ?? 0;
 
         echo json_encode([
             'success' => true,
@@ -295,6 +304,8 @@ class AuditLogController {
             ]);
             $saved++;
         }
+
+        \App\Services\ViewHelper::clearSettingsCache();
 
         // Log the settings change
         $logId = sprintf('%04x%04x-%04x-%04x-%04x-%04x%04x%04x',
