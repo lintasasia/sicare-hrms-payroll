@@ -39,6 +39,17 @@ $appName = ViewHelper::getSetting('app_name', 'siCare');
                 
                 <div class="space-y-4">
                     <!-- Alert Messages -->
+                    <?php if (isset($_GET['verified']) && $_GET['verified'] === '1'): ?>
+                    <div class="mb-4 bg-emerald-50 border border-emerald-300 rounded-xl p-4 flex items-start gap-3 shadow-sm transition-all">
+                        <div class="bg-emerald-100 p-1.5 rounded-full shrink-0 flex items-center justify-center">
+                            <span class="material-symbols-outlined text-emerald-700 text-sm">verified</span>
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-bold text-emerald-900 font-headline">Email Terverifikasi</h4>
+                            <p class="mt-1 text-sm text-emerald-800 font-medium">Akun Anda telah aktif. Silakan masuk dengan email dan kata sandi Anda.</p>
+                        </div>
+                    </div>
+                    <?php endif; ?>
                     <?php if (isset($error) && !empty($error)): ?>
                     <div class="mb-4 bg-[#fef2f2] border border-[#f87171] rounded-xl p-4 flex items-start gap-3 shadow-sm transition-all">
                         <div class="bg-red-100 p-1.5 rounded-full shrink-0 flex items-center justify-center">
@@ -52,6 +63,10 @@ $appName = ViewHelper::getSetting('app_name', 'siCare');
                                         echo 'Otentikasi dengan Google gagal. Silakan coba kembali.';
                                     } elseif ($error === 'auth_failed') {
                                         echo 'Gagal melakukan otentikasi akun Anda.';
+                                    } elseif ($error === 'invalid_verification_token') {
+                                        echo 'Tautan verifikasi email tidak valid atau sudah kedaluwarsa.';
+                                    } elseif ($error === 'registration_closed') {
+                                        echo 'Pendaftaran akun publik baru sedang ditutup oleh administrator.';
                                     } else {
                                         echo htmlspecialchars($error);
                                     }

@@ -4,6 +4,24 @@ All public releases of the siCare HRMS Payroll system are listed here.
 
 ---
 
+## Version 2.0.2 (Enterprise) - Mono
+*Compiled Date: 2026-12-13 | Migration: fix/backend-issues -> stg | Alias: Public Registration Hardening, Native SMTP Verification & Login/Apply Protection*
+
+### Security
+- Menutup celah spam pendaftaran publik (`AuthController::register()` & `signup.php`) dengan toggle `allow_public_registration` (tutup `/signup`, `POST /auth/register`, dan redirect pendaftaran baru Google OAuth), wajib `verify_csrf_token()`, honeypot `website_url`, rate limit IP (3x/15m via `SimpleCache`), validasi panjang/format email (`<= 150` char) & nama (`<= 60` char), cek DNS MX record, serta verifikasi opsional Cloudflare Turnstile.
+- Memperketat `RequisitionController::applyJob()` (`POST /job/apply` & `/candidate/apply`): wajib `verify_csrf_token()` bagi guest, rate limit IP 3x/15m, validasi email/panjang input, dan verifikasi Turnstile untuk guest.
+- Memperketat `AuthController::login()` & `getLockoutDuration()`: lockout bertahap mulai percobaan gagal ke-5 (`15s → 60s → 150s → 2x`), blokir di ke-15 (terhubung dengan Reset Lockout di `/superadmin/users`), rate limit IP global 20 gagal/15m, dan penolakan login kandidat belum aktivasi email.
+
+### Added
+- Menambahkan `App\Services\SmtpMailer` (native PHP STARTTLS/SSL + AUTH LOGIN, 0 dependensi Composer tambahan) untuk mengirim tautan aktivasi `/auth/verify-email` dan mengirim email uji nyata di `AuditLogController::testEmail()`.
+- Menambahkan migrasi `2026_12_13_000017_add_email_verification_to_users.php` dan pembaruan `SchemaHealer` `2.0.2` (tabel `user_emails`, kolom `email_verified_at` dengan backfill aman user eksisting, `email_verification_token`, `email_verification_expires_at`, indeks `idx_users_role_verified`).
+- Menambahkan auto-purge ringan (*lazy cleanup* ber-throttle 1x/15m, batch `LIMIT 500`) di `User::purgeUnverifiedCandidates()` untuk menghapus kandidat belum aktivasi >24 jam, endpoint manual `POST /superadmin/users/purge-unverified`, serta panel **Keamanan Pendaftaran Publik, SMTP & Turnstile** di `/superadmin/settings` & `/admin/settings`.
+
+### Changed
+- Menyaring akun `candidate` keluar dari halaman Data Karyawan (`/hrops/employees` & `/executive/employees`) via `?exclude_candidates=1` di `EmployeeMasterController::list()`.
+
+---
+
 ## Version stg-26.12.00002 (Enterprise) - Mono
 *Compiled Date: 2026-12-10 | Migration: stg -> pro | Alias: Schema Auto-Healing, Dynamic Legal PDF Generator, Executive Portal & DB Optimization*
 

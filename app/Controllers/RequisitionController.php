@@ -687,20 +687,75 @@ class RequisitionController {
 
         $reqId = trim($_POST['requisition_id'] ?? '');
         $name = trim($_POST['candidate_name'] ?? '');
-        $email = trim($_POST['candidate_email'] ?? '');
+        $email = strtolower(trim((string)($_POST['candidate_email'] ?? '')));
         $phone = trim($_POST['candidate_phone'] ?? '');
         $portfolioUrl = trim($_POST['candidate_portfolio'] ?? '');
         $coverLetter = trim($_POST['cover_letter'] ?? '');
         $candidateId = $_SESSION['user_id'] ?? null;
 
+        if (!verify_csrf_token()) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid atau kedaluwarsa. Silakan muat ulang halaman.']);
+            return;
+        }
+
+        // Rate limit per IP for job applications (max 3 attempts / 15 minutes)
+        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $rateKey = 'apply_rate_' . md5($clientIp);
+        $cache = \App\Config\SimpleCache::getInstance();
+        $rateData = $cache->get($rateKey);
+        $rateCount = is_array($rateData) ? (int)($rateData['count'] ?? 0) : 0;
+        if ($rateCount >= 3) {
+            http_response_code(429);
+            echo json_encode(['success' => false, 'message' => 'Terlalu banyak pengajuan lamaran dari IP Anda. Silakan tunggu 15 menit.']);
+            return;
+        }
+        $cache->set($rateKey, ['count' => $rateCount + 1, 'ts' => time()], 900);
+
         if (empty($reqId) || empty($name) || empty($email) || empty($phone)) {
             echo json_encode(['success' => false, 'message' => 'Mohon lengkapi semua kolom wajib (Nama, Email, Telepon).']);
             return;
         }
-
-        if (!empty($candidateId) && !verify_csrf_token()) {
-            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid atau kedaluwarsa. Silakan muat ulang halaman.']);
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 100 || mb_strlen($phone) > 30) {
+            echo json_encode(['success' => false, 'message' => 'Nama harus 2–100 karakter dan nomor telepon maksimal 30 karakter.']);
             return;
+        }
+        if (strlen($email) > 150 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            echo json_encode(['success' => false, 'message' => 'Format alamat email tidak valid atau terlalu panjang (maks 150 karakter).']);
+            return;
+        }
+        if (empty($candidateId)) {
+            $settings = \App\Services\ViewHelper::getAllSettings();
+            $tsSite = trim((string)($settings['turnstile_site_key'] ?? ''));
+            $tsSecret = trim((string)($settings['turnstile_secret_key'] ?? ''));
+            if ($tsSite !== '' && $tsSecret !== '') {
+                $cfToken = trim((string)($_POST['cf-turnstile-response'] ?? ''));
+                if ($cfToken === '') {
+                    echo json_encode(['success' => false, 'message' => 'Silakan selesaikan verifikasi keamanan (Cloudflare Turnstile).']);
+                    return;
+                }
+                $chTs = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+                curl_setopt_array($chTs, [
+                    CURLOPT_RETURNTRANSFER => true,
+                    CURLOPT_POST => true,
+                    CURLOPT_TIMEOUT => 5,
+                    CURLOPT_SSL_VERIFYPEER => true,
+                    CURLOPT_POSTFIELDS => http_build_query([
+                        'secret' => $tsSecret,
+                        'response' => $cfToken,
+                        'remoteip' => $clientIp,
+                    ]),
+                ]);
+                $tsResp = curl_exec($chTs);
+                if (PHP_VERSION_ID < 80000) {
+                    curl_close($chTs);
+                }
+                $tsJson = json_decode((string)$tsResp, true);
+                if (empty($tsJson['success'])) {
+                    echo json_encode(['success' => false, 'message' => 'Verifikasi anti-bot gagal. Silakan coba lagi.']);
+                    return;
+                }
+            }
         }
         if (!empty($portfolioUrl) && !is_safe_url($portfolioUrl, false)) {
             echo json_encode(['success' => false, 'message' => 'Format URL portofolio harus diawali http:// atau https://.']);

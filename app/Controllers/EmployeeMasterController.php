@@ -96,6 +96,10 @@ class EmployeeMasterController {
             $db   = Database::getInstance()->getConnection();
             $role = $_SESSION['role'];
 
+            $purgeHours = max(1, (int)\App\Services\ViewHelper::getSetting('unverified_purge_hours', '24'));
+            \App\Models\User::purgeUnverifiedCandidates($purgeHours);
+            $excludeCandidates = (($_GET['exclude_candidates'] ?? '') === '1');
+
             if ($role === 'hiring_manager') {
                 // hiring_manager: ONLY see users in their division + all descendants
                 $myDeptId = null;
@@ -129,13 +133,17 @@ class EmployeeMasterController {
                 $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             } else {
-                // admin, hr_ops, superadmin: see ALL users (sensitive fields stripped below)
+                // admin, hr_ops, superadmin, executive
+                $whereSql = $excludeCandidates
+                    ? "WHERE u.role != 'candidate' AND COALESCE(u.is_deleted, 0) = 0"
+                    : "";
                 $stmt = $db->query("
                     SELECT u.*, d.name AS department_name,
                            la.attempts AS failed_attempts, la.locked_until AS lockout_time
                     FROM users u
                     LEFT JOIN departments d ON u.department_id = d.id
                     LEFT JOIN login_attempts la ON u.email = la.email
+                    {$whereSql}
                     ORDER BY u.created_at DESC
                 ");
                 $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
