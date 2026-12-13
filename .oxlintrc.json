@@ -35,6 +35,7 @@
         "**/public/uploads/*",
         "**/*.min.js",
         "monorepo/**",
+        ".agent/**",
         "scratch/*",
         "uiux/*"
     ],

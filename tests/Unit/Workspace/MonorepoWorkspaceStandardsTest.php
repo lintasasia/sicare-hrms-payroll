@@ -213,6 +213,7 @@ class MonorepoWorkspaceStandardsTest extends BaseTestCase
             '.moon/tasks/all.yml',
             'package.json',
             'pnpm-workspace.yaml',
+            'pnpm-lock.yaml',
             '.npmrc',
             '.ncurc.json',
             '.editorconfig',
@@ -697,5 +698,198 @@ class MonorepoWorkspaceStandardsTest extends BaseTestCase
 
         $this->assertSame(0, $exitCode, 'git ls-files vendor gagal dijalankan.');
         $this->assertSame([], array_values(array_filter($output)), 'Direktori vendor/ tidak boleh ter-track di Git index.');
+    }
+
+    /**
+     * Mengembalikan path executable CLI di node_modules/.bin secara lintas OS (Windows/POSIX).
+     */
+    private function resolveNodeBin(string $bin): ?string
+    {
+        $binDir = self::root() . DIRECTORY_SEPARATOR . 'node_modules' . DIRECTORY_SEPARATOR . '.bin';
+        $candidates = PHP_OS_FAMILY === 'Windows'
+            ? [$bin . '.cmd', $bin]
+            : [$bin];
+
+        foreach ($candidates as $candidate) {
+            $full = $binDir . DIRECTORY_SEPARATOR . $candidate;
+            if (is_file($full)) {
+                return $full;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Menjalankan binary CLI di root workspace dan mengembalikan exit code serta output.
+     *
+     * @return array{exitCode: int, output: string}
+     */
+    private function runWorkspaceBin(string $binPath, string $args): array
+    {
+        $root = self::root();
+        $cwd = getcwd();
+        chdir($root);
+
+        $output = [];
+        $exitCode = 0;
+        exec(escapeshellarg($binPath) . ' ' . $args . ' 2>&1', $output, $exitCode);
+
+        if ($cwd !== false) {
+            chdir($cwd);
+        }
+
+        return [
+            'exitCode' => $exitCode,
+            'output'   => implode("\n", $output),
+        ];
+    }
+
+    /**
+     * Memastikan pnpm-lock.yaml mengunci seluruh devDependencies catalog yang dipakai root workspace.
+     */
+    #[Test]
+    public function pnpmLockfile_locksAllCatalogDevDependencies(): void
+    {
+        $lockfile = $this->read('pnpm-lock.yaml');
+
+        foreach (['@moonrepo/cli', 'oxlint', 'oxfmt', 'npm-check-updates'] as $pkg) {
+            $this->assertStringContainsString(
+                $pkg,
+                $lockfile,
+                "Paket '{$pkg}' wajib terkunci di pnpm-lock.yaml."
+            );
+        }
+    }
+
+    /**
+     * Memastikan indentasi YAML dan HTML pada .oxfmtrc.json selaras dengan .editorconfig (2 spasi).
+     */
+    #[Test]
+    public function oxfmtAndEditorConfig_alignYamlAndHtmlIndentation(): void
+    {
+        $oxfmt = $this->readJson('.oxfmtrc.json');
+        $sections = $this->parseEditorConfig();
+
+        $this->assertSame('2', $this->editorConfigValue($sections, 'yml', 'indent_size'));
+        $this->assertSame('2', $this->editorConfigValue($sections, 'yaml', 'indent_size'));
+        $this->assertSame('2', $this->editorConfigValue($sections, 'html', 'indent_size'));
+
+        $matchedYamlHtmlOverride = false;
+        foreach ($oxfmt['overrides'] ?? [] as $override) {
+            $files = $override['files'] ?? [];
+            $tabWidth = $override['options']['tabWidth'] ?? null;
+            if (
+                in_array('*.yml', $files, true)
+                && in_array('*.yaml', $files, true)
+                && in_array('*.html', $files, true)
+                && $tabWidth === 2
+            ) {
+                $matchedYamlHtmlOverride = true;
+                break;
+            }
+        }
+
+        $this->assertTrue(
+            $matchedYamlHtmlOverride,
+            '.oxfmtrc.json wajib memiliki override tabWidth=2 untuk *.yml, *.yaml, dan *.html.'
+        );
+    }
+
+    /**
+     * Menjalankan oxfmt --check . secara langsung pada seluruh workspace.
+     */
+    #[Test]
+    public function liveOxfmtCheck_passesAcrossEntireWorkspace(): void
+    {
+        $bin = $this->resolveNodeBin('oxfmt');
+        if ($bin === null) {
+            $this->markTestSkipped('Binary node_modules/.bin/oxfmt belum terpasang.');
+        }
+
+        $res = $this->runWorkspaceBin($bin, '--check .');
+        $this->assertSame(
+            0,
+            $res['exitCode'],
+            "oxfmt --check . menemukan file tidak terformat:\n" . $res['output']
+        );
+    }
+
+    /**
+     * Menjalankan oxlint --deny-warnings . dan memastikan 0 error serta 0 warning.
+     */
+    #[Test]
+    public function liveOxlintCheck_passesWithZeroWarningsAndZeroErrors(): void
+    {
+        $bin = $this->resolveNodeBin('oxlint');
+        if ($bin === null) {
+            $this->markTestSkipped('Binary node_modules/.bin/oxlint belum terpasang.');
+        }
+
+        $res = $this->runWorkspaceBin($bin, '--deny-warnings .');
+        $this->assertSame(
+            0,
+            $res['exitCode'],
+            "oxlint --deny-warnings . gagal:\n" . $res['output']
+        );
+    }
+
+    /**
+     * Memastikan moon CLI mampu mem-parse konfigurasi .moon/*.yml dan memuat toolchain system.
+     */
+    #[Test]
+    public function liveMoonCli_parsesWorkspaceAndLoadsSystemToolchain(): void
+    {
+        $bin = $this->resolveNodeBin('moon');
+        if ($bin === null) {
+            $this->markTestSkipped('Binary node_modules/.bin/moon belum terpasang.');
+        }
+
+        $res = $this->runWorkspaceBin($bin, 'toolchain info system');
+        $this->assertSame(
+            0,
+            $res['exitCode'],
+            "moon toolchain info system gagal:\n" . $res['output']
+        );
+        $this->assertStringContainsString('ID: system', $res['output']);
+    }
+
+    /**
+     * Memastikan seluruh file PHP pada codebase (app/, public/, database/, tests/) bebas syntax error.
+     */
+    #[Test]
+    public function phpCodebase_hasZeroSyntaxErrors(): void
+    {
+        $root = self::root();
+        $appRoot = is_dir($root . DIRECTORY_SEPARATOR . 'apps' . DIRECTORY_SEPARATOR . 'sicare' . DIRECTORY_SEPARATOR . 'app')
+            ? $root . DIRECTORY_SEPARATOR . 'apps' . DIRECTORY_SEPARATOR . 'sicare'
+            : $root;
+
+        $dirs = ['app', 'public', 'database', 'tests'];
+        $errors = [];
+
+        foreach ($dirs as $dir) {
+            $fullDir = $appRoot . DIRECTORY_SEPARATOR . $dir;
+            if (!is_dir($fullDir)) {
+                continue;
+            }
+
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($fullDir));
+            foreach ($it as $file) {
+                if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
+                    continue;
+                }
+
+                $path = $file->getPathname();
+                $out = [];
+                $code = 0;
+                exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($path) . ' 2>&1', $out, $code);
+                if ($code !== 0) {
+                    $errors[] = $path . ': ' . implode(' ', $out);
+                }
+            }
+        }
+
+        $this->assertSame([], $errors, "Ditemukan syntax error PHP:\n" . implode("\n", $errors));
     }
 }

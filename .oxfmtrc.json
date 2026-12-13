@@ -27,6 +27,12 @@
                 "tabWidth": 4,
                 "trailingComma": "none"
             }
+        },
+        {
+            "files": ["*.yml", "*.yaml", "*.html"],
+            "options": {
+                "tabWidth": 2
+            }
         }
     ],
     "ignorePatterns": [
@@ -50,9 +56,11 @@
         "**/public/uploads/*",
         "**/*.min.js",
         "monorepo/**",
+        ".agent/**",
         "pnpm-lock.yaml",
         "composer.lock",
         "changelog.json",
+        "changelog.md",
         "scratch/*",
         "uiux/*"
     ]
