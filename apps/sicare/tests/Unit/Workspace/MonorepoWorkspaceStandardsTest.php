@@ -855,28 +855,42 @@ class MonorepoWorkspaceStandardsTest extends BaseTestCase
     }
 
     /**
-     * Memastikan seluruh file PHP pada codebase (app/, public/, database/, tests/) bebas syntax error.
+     * Memastikan seluruh file PHP pada codebase multi-project (apps/* dan packages/*) bebas syntax error.
      */
     #[Test]
     public function phpCodebase_hasZeroSyntaxErrors(): void
     {
         $root = self::root();
-        $appRoot = is_dir($root . DIRECTORY_SEPARATOR . 'apps' . DIRECTORY_SEPARATOR . 'sicare' . DIRECTORY_SEPARATOR . 'app')
-            ? $root . DIRECTORY_SEPARATOR . 'apps' . DIRECTORY_SEPARATOR . 'sicare'
-            : $root;
-
-        $dirs = ['app', 'public', 'database', 'tests'];
+        $scanDirs = [
+            $root . '/packages/php-core/src',
+            $root . '/packages/php-core/tests',
+            $root . '/apps/sicare/app',
+            $root . '/apps/sicare/public',
+            $root . '/apps/sicare/database',
+            $root . '/apps/sicare/tests',
+            $root . '/apps/api/src',
+            $root . '/apps/api/public',
+            $root . '/apps/api/tests',
+            $root . '/apps/cli/src',
+            $root . '/apps/cli/bin',
+            $root . '/apps/cli/tests',
+        ];
         $errors = [];
 
-        foreach ($dirs as $dir) {
-            $fullDir = $appRoot . DIRECTORY_SEPARATOR . $dir;
-            if (!is_dir($fullDir)) {
+        foreach ($scanDirs as $fullDir) {
+            $normalized = str_replace('/', DIRECTORY_SEPARATOR, $fullDir);
+            if (!is_dir($normalized)) {
                 continue;
             }
 
-            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($fullDir));
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($normalized));
             foreach ($it as $file) {
-                if (!$file->isFile() || strtolower($file->getExtension()) !== 'php') {
+                if (!$file->isFile()) {
+                    continue;
+                }
+                $ext = strtolower($file->getExtension());
+                $isCliBin = $ext === '' && basename(dirname($file->getPathname())) === 'bin';
+                if ($ext !== 'php' && !$isCliBin) {
                     continue;
                 }
 

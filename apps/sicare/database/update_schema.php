@@ -1,5 +1,8 @@
 <?php
 require __DIR__ . '/../vendor/autoload.php';
+if (!defined('SICARE_APP_PATH')) {
+    define('SICARE_APP_PATH', dirname(__DIR__));
+}
 
 // Load environment variables
 $dotenv = Dotenv\Dotenv::createImmutable(__DIR__ . '/../');

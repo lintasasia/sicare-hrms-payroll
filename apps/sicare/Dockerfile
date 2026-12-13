@@ -1,6 +1,6 @@
 FROM php:8.3-apache
 
-WORKDIR /var/www/html
+WORKDIR /var/www/apps/sicare
 
 # Enable Apache modules required by clean URLs and security headers
 RUN a2enmod rewrite headers
@@ -27,27 +27,26 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install Composer 2
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Copy composer manifests first for better build layer caching
-COPY composer.json composer.lock ./
+# Copy shared PHP core package & app source (workspace-root Docker build context)
+COPY packages/php-core /var/www/packages/php-core
+COPY apps/sicare/composer.json /var/www/apps/sicare/composer.json
 RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts
 
-# Copy application source
-COPY . /var/www/html
+COPY apps/sicare /var/www/apps/sicare
 RUN composer dump-autoload --optimize --no-dev
 
-# Configure Apache DocumentRoot to point to public/
-ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
+# Configure Apache DocumentRoot to point to apps/sicare/public
+ENV APACHE_DOCUMENT_ROOT=/var/www/apps/sicare/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
     && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf
 
 # Ensure runtime writable directories belong to www-data
-RUN mkdir -p /var/www/html/storage/framework/cache \
-             /var/www/html/storage/framework/sessions \
-             /var/www/html/storage/logs \
-             /var/www/html/storage/secured_storage \
-             /var/www/html/bootstrap/cache \
-             /var/www/html/public/uploads \
-    && chown -R www-data:www-data /var/www/html/storage /var/www/html/bootstrap /var/www/html/public/uploads
+RUN mkdir -p /var/www/apps/sicare/storage/framework/cache \
+             /var/www/apps/sicare/storage/framework/sessions \
+             /var/www/apps/sicare/storage/logs \
+             /var/www/apps/sicare/storage/secured_storage \
+             /var/www/apps/sicare/public/uploads \
+    && chown -R www-data:www-data /var/www/apps/sicare/storage /var/www/apps/sicare/public/uploads
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS http://127.0.0.1/ >/dev/null || exit 1

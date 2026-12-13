@@ -26,8 +26,10 @@ class HelpersTest extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Pastikan semua global helpers sudah ter-load
-        require_once dirname(__DIR__, 3) . '/app/helpers.php';
+        // Pastikan semua global helpers sudah ter-load dari packages/php-core
+        if (!function_exists('e')) {
+            require_once dirname(__DIR__, 5) . '/packages/php-core/src/helpers.php';
+        }
     }
 
     // ─── e() — XSS Escaping ────────────────────────────────────────────

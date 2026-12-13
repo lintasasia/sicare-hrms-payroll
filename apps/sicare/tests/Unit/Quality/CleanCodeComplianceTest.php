@@ -28,23 +28,34 @@ class CleanCodeComplianceTest extends BaseTestCase
     #[Test]
     public function codebase_hasNoLeftoverDebugStatements(): void
     {
-        $appDir = __DIR__ . '/../../../app';
+        $appRoot = dirname(__DIR__, 3);
+        $workspaceRoot = dirname($appRoot, 2);
+        $scanDirs = [
+            $appRoot . '/app',
+            $workspaceRoot . '/packages/php-core/src',
+            $workspaceRoot . '/apps/api/src',
+            $workspaceRoot . '/apps/cli/src',
+        ];
         $forbiddenFunctions = ['var_dump(', 'print_r(', 'eval(', 'dd('];
-
-        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($appDir));
         $violatingFiles = [];
 
-        foreach ($iterator as $file) {
-            if ($file->isDir() || $file->getExtension() !== 'php') {
+        foreach ($scanDirs as $scanDir) {
+            if (!is_dir($scanDir)) {
                 continue;
             }
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($scanDir));
+            foreach ($iterator as $file) {
+                if ($file->isDir() || $file->getExtension() !== 'php') {
+                    continue;
+                }
 
-            $content = file_get_contents($file->getPathname());
-            $relativePath = str_replace(realpath($appDir), 'app', realpath($file->getPathname()));
+                $content = file_get_contents($file->getPathname());
+                $relativePath = str_replace(realpath($workspaceRoot), '', realpath($file->getPathname()));
 
-            foreach ($forbiddenFunctions as $forbidden) {
-                if (str_contains($content, $forbidden)) {
-                    $violatingFiles[] = "{$relativePath} (mengandung '{$forbidden}')";
+                foreach ($forbiddenFunctions as $forbidden) {
+                    if (str_contains($content, $forbidden)) {
+                        $violatingFiles[] = "{$relativePath} (mengandung '{$forbidden}')";
+                    }
                 }
             }
         }
@@ -62,8 +73,9 @@ class CleanCodeComplianceTest extends BaseTestCase
     #[Test]
     public function servicesAndModels_followPsr4FilenameConvention(): void
     {
-        $serviceFiles = glob(__DIR__ . '/../../../app/Services/*.php');
-        $modelFiles   = glob(__DIR__ . '/../../../app/Models/*.php');
+        $coreSrc = dirname(__DIR__, 5) . '/packages/php-core/src';
+        $serviceFiles = glob($coreSrc . '/Services/*.php');
+        $modelFiles   = glob($coreSrc . '/Models/*.php');
 
         $filesToCheck = array_merge($serviceFiles ?: [], $modelFiles ?: []);
 

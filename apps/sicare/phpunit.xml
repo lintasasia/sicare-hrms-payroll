@@ -18,13 +18,14 @@
 
     <source>
         <include>
-            <directory suffix=".php">app/Services</directory>
-            <directory suffix=".php">app/Models</directory>
-            <file>app/helpers.php</file>
+            <directory suffix=".php">app/Controllers</directory>
+            <directory suffix=".php">../../packages/php-core/src/Services</directory>
+            <directory suffix=".php">../../packages/php-core/src/Models</directory>
+            <file>../../packages/php-core/src/helpers.php</file>
         </include>
         <exclude>
             <directory>vendor</directory>
-            <directory>app/Config</directory>
+            <directory>../../packages/php-core/src/Config</directory>
         </exclude>
     </source>
 

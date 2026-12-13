@@ -12,21 +12,17 @@ use Tests\Unit\BaseTestCase;
 /**
  * MonorepoTopologyTest
  *
- * Memverifikasi struktur topologi monorepo pasca-restrukturisasi (Part 2):
- * - Seluruh aplikasi siCare terisolasi bersih di dalam apps/sicare/ tanpa mencemari root
- * - Setiap project di apps/*, infra/*, dan packages/* memiliki moon.yml v2 yang valid
- * - Paket @sicare/shared-config sesuai standar pnpm workspace
- * - Konfigurasi infra/nginx/sicare.conf.example mengarah ke apps/sicare/public
- * - Root Web Compatibility Bridge (.htaccess, web.config, server.php) mengarah ke apps/sicare/public
- * - Autoloader Composer & konfigurasi PHPUnit di apps/sicare/ valid
+ * Memverifikasi arsitektur multi-project PHP monorepo sesuai standar zero-one-group/monorepo:
+ * - Multi-app di apps/* (sicare web portal, api M2M gateway, cli console runner)
+ * - Shared libraries di packages/* (php-core Composer package & shared-config workspace package)
+ * - Infrastruktur di infra/nginx yang mengarah ke multi-service (sicare + api)
+ * - Kebersihan root & apps/sicare dari file boilerplate aaPanel, SQL usang, maupun folder kosong
+ * - Setiap project di apps/*, infra/*, dan packages/* memiliki moon.yml v2 yang valid & graph dependsOn benar
  */
 class MonorepoTopologyTest extends BaseTestCase
 {
     private static ?string $cachedRoot = null;
 
-    /**
-     * Mencari root workspace monorepo dengan berjalan naik hingga menemukan .moon/workspace.yml.
-     */
     private static function root(): string
     {
         if (self::$cachedRoot !== null) {
@@ -47,9 +43,6 @@ class MonorepoTopologyTest extends BaseTestCase
         }
     }
 
-    /**
-     * Membaca isi file relatif dari root workspace.
-     */
     private function read(string $rel): string
     {
         $path = self::root() . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
@@ -90,26 +83,23 @@ class MonorepoTopologyTest extends BaseTestCase
         foreach ($legacyEntries as $entry) {
             $this->assertFileDoesNotExist(
                 $root . DIRECTORY_SEPARATOR . $entry,
-                "Entri legacy '{$entry}' seharusnya sudah dipindahkan dari root ke apps/sicare/ atau infra/."
+                "Entri legacy '{$entry}' tidak boleh ada di root workspace."
             );
         }
     }
 
     #[Test]
-    public function sicareApp_containsAllRequiredApplicationFilesAndDirectories(): void
+    public function sicareApp_containsCleanApplicationStructureWithoutBoilerplate(): void
     {
         $appRoot = self::root() . DIRECTORY_SEPARATOR . 'apps' . DIRECTORY_SEPARATOR . 'sicare';
         $requiredDirs = [
-            'app',
-            'bootstrap',
-            'config',
-            'database',
+            'app/Controllers',
+            'database/migrations',
             'docs',
             'public',
-            'resources',
-            'routes',
-            'storage',
-            'tests',
+            'resources/views',
+            'storage/secured_storage',
+            'tests/Unit',
             'vendor',
         ];
         $requiredFiles = [
@@ -126,15 +116,46 @@ class MonorepoTopologyTest extends BaseTestCase
         ];
 
         foreach ($requiredDirs as $dir) {
-            $this->assertDirectoryExists($appRoot . DIRECTORY_SEPARATOR . $dir, "Direktori apps/sicare/{$dir} wajib ada.");
+            $this->assertDirectoryExists($appRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $dir));
         }
         foreach ($requiredFiles as $file) {
             $this->assertFileExists($appRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $file));
         }
+
+        // Pastikan sisa boilerplate aaPanel, SQL usang, dan direktori kosong Laravel sudah dibersihkan
+        $removedLegacy = [
+            'public/index.html',
+            'public/404.html',
+            'public/502.html',
+            'public/manifest.json',
+            'sicare_db.sql',
+            'database/schema.sql',
+            'app/Console',
+            'app/Exceptions',
+            'app/Http',
+            'app/Providers',
+            'bootstrap',
+            'config',
+            'routes',
+            'database/factories',
+            'database/seeders',
+            // Shared layers kini tinggal di packages/php-core
+            'app/Config',
+            'app/Models',
+            'app/Services',
+            'app/Session',
+            'app/helpers.php',
+        ];
+        foreach ($removedLegacy as $removed) {
+            $this->assertFileDoesNotExist(
+                $appRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $removed),
+                "File/folder '{$removed}' seharusnya sudah dibersihkan atau dipindah ke packages/php-core."
+            );
+        }
     }
 
     /**
-     * Daftar proyek monorepo yang wajib memiliki moon.yml v2.
+     * Daftar seluruh proyek dalam monorepo multi-project yang wajib memiliki moon.yml v2.
      *
      * @return array<string, array{0: string, 1: string, 2: string, 3: string}>
      */
@@ -142,8 +163,11 @@ class MonorepoTopologyTest extends BaseTestCase
     {
         return [
             'apps/sicare'            => ['apps/sicare/moon.yml', 'sicare', 'application', 'backend'],
-            'infra/nginx'            => ['infra/nginx/moon.yml', 'nginx', 'configuration', 'infrastructure'],
+            'apps/api'               => ['apps/api/moon.yml', 'api', 'application', 'backend'],
+            'apps/cli'               => ['apps/cli/moon.yml', 'cli', 'application', 'backend'],
+            'packages/php-core'      => ['packages/php-core/moon.yml', 'php-core', 'library', 'backend'],
             'packages/shared-config' => ['packages/shared-config/moon.yml', 'shared-config', 'library', 'infrastructure'],
+            'infra/nginx'            => ['infra/nginx/moon.yml', 'nginx', 'configuration', 'infrastructure'],
         ];
     }
 
@@ -159,11 +183,24 @@ class MonorepoTopologyTest extends BaseTestCase
 
         $this->assertStringNotContainsString("\r\n", $content, "{$relPath} wajib memakai LF.");
         $this->assertTrue(str_ends_with($content, "\n"), "{$relPath} wajib diakhiri newline.");
-        $this->assertStringContainsString("https://moonrepo.dev/schemas/v2/project.json", $content);
+        $this->assertStringContainsString('https://moonrepo.dev/schemas/v2/project.json', $content);
         $this->assertMatchesRegularExpression("/^id:\s*'" . preg_quote($expectedId, '/') . "'\s*$/m", $content);
         $this->assertMatchesRegularExpression("/^layer:\s*" . preg_quote($expectedLayer, '/') . "\s*$/m", $content);
         $this->assertMatchesRegularExpression("/^stack:\s*" . preg_quote($expectedStack, '/') . "\s*$/m", $content);
         $this->assertMatchesRegularExpression("/^toolchains:\s*\R\s+default:\s*system\b/m", $content);
+    }
+
+    #[Test]
+    public function phpApps_dependOnPhpCoreInBothMoonAndComposer(): void
+    {
+        foreach (['apps/sicare', 'apps/api', 'apps/cli'] as $appDir) {
+            $moonYml = $this->read("{$appDir}/moon.yml");
+            $this->assertMatchesRegularExpression('/^dependsOn:\s*\R\s*-\s*\'php-core\'/m', $moonYml);
+
+            $composer = json_decode($this->read("{$appDir}/composer.json"), true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame('@dev', $composer['require']['sicare/core'] ?? null);
+            $this->assertSame('../../packages/php-core', $composer['repositories'][0]['url'] ?? null);
+        }
     }
 
     #[Test]
@@ -214,11 +251,13 @@ class MonorepoTopologyTest extends BaseTestCase
     }
 
     #[Test]
-    public function nginxInfraConfig_pointsDocumentRootToMonorepoPublicDir(): void
+    public function nginxInfraConfig_routesWebAndApiInMultiProjectSetup(): void
     {
         $nginxConf = $this->read('infra/nginx/sicare.conf.example');
 
         $this->assertStringContainsString('/apps/sicare/public;', $nginxConf);
+        $this->assertStringContainsString('upstream sicare_api_upstream', $nginxConf);
+        $this->assertStringContainsString('location /api/v1/', $nginxConf);
         $this->assertStringContainsString('X-Frame-Options', $nginxConf);
         $this->assertStringContainsString('X-Content-Type-Options', $nginxConf);
         $this->assertStringContainsString('fastcgi_hide_header X-Powered-By;', $nginxConf);
@@ -236,12 +275,11 @@ class MonorepoTopologyTest extends BaseTestCase
         $this->assertStringContainsString('apps/sicare/public/{R:1}', $webConfig);
         $this->assertStringContainsString("'/apps/sicare/public'", $serverPhp);
 
-        // Pastikan server.php valid sintaks PHP-nya dan mampu meresolusi aset statis dari apps/sicare/public
         $serverPath = self::root() . DIRECTORY_SEPARATOR . 'server.php';
         $lintOut = [];
         $lintCode = 0;
         exec(escapeshellarg(PHP_BINARY) . ' -l ' . escapeshellarg($serverPath) . ' 2>&1', $lintOut, $lintCode);
-        $this->assertSame(0, $lintCode, "server.php syntax error: " . implode("\n", $lintOut));
+        $this->assertSame(0, $lintCode, 'server.php syntax error: ' . implode("\n", $lintOut));
 
         $prevUri = $_SERVER['REQUEST_URI'] ?? null;
         try {
@@ -258,13 +296,16 @@ class MonorepoTopologyTest extends BaseTestCase
     }
 
     #[Test]
-    public function sicareComposerAndPhpunit_configureAutoloadingAndSuitesCorrectly(): void
+    public function coreAndAppComposerAndPhpunit_configureAutoloadingCorrectly(): void
     {
-        $composer = json_decode($this->read('apps/sicare/composer.json'), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertSame('sicare/app', $composer['name'] ?? null);
-        $this->assertSame('app/', $composer['autoload']['psr-4']['App\\'] ?? null);
-        $this->assertSame('tests/', $composer['autoload-dev']['psr-4']['Tests\\'] ?? null);
-        $this->assertContains('app/helpers.php', $composer['autoload']['files'] ?? []);
+        $coreComposer = json_decode($this->read('packages/php-core/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('sicare/core', $coreComposer['name'] ?? null);
+        $this->assertSame('src/', $coreComposer['autoload']['psr-4']['App\\'] ?? null);
+        $this->assertContains('src/helpers.php', $coreComposer['autoload']['files'] ?? []);
+
+        $appComposer = json_decode($this->read('apps/sicare/composer.json'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('sicare/app', $appComposer['name'] ?? null);
+        $this->assertSame('app/', $appComposer['autoload']['psr-4']['App\\'] ?? null);
 
         $phpunitXml = simplexml_load_string($this->read('apps/sicare/phpunit.xml'));
         $this->assertNotFalse($phpunitXml);
@@ -294,11 +335,13 @@ class MonorepoTopologyTest extends BaseTestCase
         $this->assertStringNotContainsString("\r\n", $readme);
         $this->assertTrue(str_ends_with($readme, "\n"));
         $this->assertStringContainsString('apps/sicare', $readme);
+        $this->assertStringContainsString('apps/api', $readme);
+        $this->assertStringContainsString('apps/cli', $readme);
+        $this->assertStringContainsString('packages/php-core', $readme);
+        $this->assertStringContainsString('packages/shared-config', $readme);
         $this->assertStringContainsString('compose.yaml', $readme);
         $this->assertStringContainsString('infra/nginx', $readme);
-        $this->assertStringContainsString('packages/shared-config', $readme);
 
-        // Pastikan seluruh tautan relatif Markdown di README.md merujuk ke file yang benar-benar ada
         $matched = preg_match_all('/\]\((?!https?:\/\/|#)([^)]+)\)/', $readme, $matches);
         $this->assertGreaterThan(0, $matched, 'README.md wajib menyertakan tautan dokumentasi relatif.');
 

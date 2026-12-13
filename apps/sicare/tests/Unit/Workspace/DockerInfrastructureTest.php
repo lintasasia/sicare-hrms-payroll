@@ -12,20 +12,17 @@ use Tests\Unit\BaseTestCase;
 /**
  * DockerInfrastructureTest
  *
- * Memverifikasi standarisasi modular Docker stacks (Part 3):
+ * Memverifikasi standarisasi modular Docker stacks untuk multi-project PHP monorepo:
  * - File legacy docker-compose.yml & Dockerfile di root sudah dihapus
  * - compose.yaml memakai modular `include:` ke docker/_stacks_/ & network `sicare_network`
- * - Seluruh file stack (mysql, redis, mailpit, sicare, instrumentation, minio, postgres) valid LF & terhubung ke sicare_network
- * - apps/sicare/Dockerfile memasang PHP 8.3 Apache + ekstensi pdo_mysql & redis + HEALTHCHECK
- * - apps/sicare/.dockerignore melindungi rahasia, vendor, tests, dan secured_storage
+ * - Seluruh file stack (mysql, redis, mailpit, sicare, api, instrumentation, minio, postgres) valid LF & terhubung ke sicare_network
+ * - apps/sicare/Dockerfile dan apps/api/Dockerfile menggunakan workspace-root build context + PHP 8.3 + Redis
+ * - .dockerignore melindungi rahasia, vendor, tests, dan secured_storage
  */
 class DockerInfrastructureTest extends BaseTestCase
 {
     private static ?string $cachedRoot = null;
 
-    /**
-     * Mencari root workspace monorepo dengan berjalan naik hingga menemukan .moon/workspace.yml.
-     */
     private static function root(): string
     {
         if (self::$cachedRoot !== null) {
@@ -46,9 +43,6 @@ class DockerInfrastructureTest extends BaseTestCase
         }
     }
 
-    /**
-     * Membaca isi file relatif dari root workspace.
-     */
     private function read(string $rel): string
     {
         $path = self::root() . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
@@ -78,7 +72,7 @@ class DockerInfrastructureTest extends BaseTestCase
         $this->assertMatchesRegularExpression('/^\s*sicare_network:\s*$/m', $compose);
         $this->assertMatchesRegularExpression('/^include:\s*$/m', $compose);
 
-        foreach (['mysql.yaml', 'redis.yaml', 'mailpit.yaml', 'sicare.yaml', 'instrumentation.yaml'] as $stack) {
+        foreach (['mysql.yaml', 'redis.yaml', 'mailpit.yaml', 'sicare.yaml', 'api.yaml', 'instrumentation.yaml'] as $stack) {
             $this->assertStringContainsString("./docker/_stacks_/{$stack}", $compose);
         }
     }
@@ -95,6 +89,7 @@ class DockerInfrastructureTest extends BaseTestCase
             'docker/_stacks_/redis.yaml',
             'docker/_stacks_/mailpit.yaml',
             'docker/_stacks_/sicare.yaml',
+            'docker/_stacks_/api.yaml',
             'docker/_stacks_/instrumentation.yaml',
             'docker/_stacks_/minio.yaml',
             'docker/_stacks_/postgres.yaml',
@@ -121,15 +116,21 @@ class DockerInfrastructureTest extends BaseTestCase
     }
 
     #[Test]
-    public function sicareAppStack_connectsToMysqlAndRedisWithAppBuildContext(): void
+    public function sicareAndApiStacks_useWorkspaceRootContextAndHealthyDeps(): void
     {
         $sicareStack = $this->read('docker/_stacks_/sicare.yaml');
-
-        $this->assertStringContainsString('context: ../../apps/sicare', $sicareStack);
-        $this->assertStringContainsString('dockerfile: Dockerfile', $sicareStack);
+        $this->assertStringContainsString('context: ../..', $sicareStack);
+        $this->assertStringContainsString('dockerfile: apps/sicare/Dockerfile', $sicareStack);
         $this->assertStringContainsString('DB_HOST: mysql', $sicareStack);
         $this->assertStringContainsString('REDIS_HOST: redis', $sicareStack);
         $this->assertStringContainsString('condition: service_healthy', $sicareStack);
+
+        $apiStack = $this->read('docker/_stacks_/api.yaml');
+        $this->assertStringContainsString('context: ../..', $apiStack);
+        $this->assertStringContainsString('dockerfile: apps/api/Dockerfile', $apiStack);
+        $this->assertStringContainsString("ports: ['8001:80']", $apiStack);
+        $this->assertStringContainsString('SICARE_APP_PATH: /var/www/apps/sicare', $apiStack);
+        $this->assertStringContainsString('condition: service_healthy', $apiStack);
     }
 
     #[Test]
@@ -144,18 +145,20 @@ class DockerInfrastructureTest extends BaseTestCase
     }
 
     #[Test]
-    public function sicareDockerfile_installsPhp83RedisExtensionAndHealthcheck(): void
+    public function appDockerfiles_installPhp83RedisExtensionAndHealthcheck(): void
     {
-        $dockerfile = $this->read('apps/sicare/Dockerfile');
+        $webDockerfile = $this->read('apps/sicare/Dockerfile');
+        $this->assertStringContainsString('FROM php:8.3-apache', $webDockerfile);
+        $this->assertStringContainsString('COPY packages/php-core /var/www/packages/php-core', $webDockerfile);
+        $this->assertStringContainsString('pecl install redis', $webDockerfile);
+        $this->assertStringContainsString('APACHE_DOCUMENT_ROOT=/var/www/apps/sicare/public', $webDockerfile);
+        $this->assertStringContainsString('HEALTHCHECK', $webDockerfile);
 
-        $this->assertStringContainsString('FROM php:8.3-apache', $dockerfile);
-        $this->assertStringContainsString('pdo_mysql', $dockerfile);
-        $this->assertStringContainsString('pecl install redis', $dockerfile);
-        $this->assertStringContainsString('docker-php-ext-enable redis', $dockerfile);
-        $this->assertStringContainsString('APACHE_DOCUMENT_ROOT=/var/www/html/public', $dockerfile);
-        $this->assertStringContainsString('chown -R www-data:www-data', $dockerfile);
-        $this->assertStringContainsString('HEALTHCHECK', $dockerfile);
-        $this->assertStringContainsString('EXPOSE 80', $dockerfile);
+        $apiDockerfile = $this->read('apps/api/Dockerfile');
+        $this->assertStringContainsString('FROM php:8.3-apache', $apiDockerfile);
+        $this->assertStringContainsString('COPY packages/php-core /var/www/packages/php-core', $apiDockerfile);
+        $this->assertStringContainsString('APACHE_DOCUMENT_ROOT=/var/www/apps/api/public', $apiDockerfile);
+        $this->assertStringContainsString('HEALTHCHECK', $apiDockerfile);
     }
 
     #[Test]

@@ -1,19 +1,24 @@
 {
     "name": "sicare/app",
-    "description": "siCare - Custom MVC Framework PHP 8.3",
+    "description": "siCare - Main HRMS & Payroll Web Portal (PHP 8.3+ Custom MVC)",
     "type": "project",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../packages/php-core",
+            "options": {
+                "symlink": true
+            }
+        }
+    ],
     "require": {
         "php": ">=8.3.0",
-        "dompdf/dompdf": "^3.1",
-        "vlucas/phpdotenv": "^5.6"
+        "sicare/core": "@dev"
     },
     "autoload": {
         "psr-4": {
             "App\\": "app/"
-        },
-        "files": [
-            "app/helpers.php"
-        ]
+        }
     },
     "autoload-dev": {
         "psr-4": {
@@ -28,6 +33,6 @@
         "preferred-install": "dist",
         "sort-packages": true
     },
-    "minimum-stability": "stable",
+    "minimum-stability": "dev",
     "prefer-stable": true
 }
