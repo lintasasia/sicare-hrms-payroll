@@ -1,0 +1,70 @@
+# https://moonrepo.dev/docs/config/project
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/v2/project.json
+$schema: 'https://moonrepo.dev/schemas/v2/project.json'
+
+layer: application
+language: unknown
+toolchains:
+  default: system
+stack: backend
+tags: ['app', 'php', 'cli']
+
+id: 'cli'
+
+dependsOn:
+  - 'php-core'
+
+project:
+  title: 'siCare CLI Console'
+  description: 'Operational CLI commands for schema migrations, checklog exports, release changelogs, and health checks.'
+
+tasks:
+  install:
+    command: 'composer install --no-interaction'
+    inputs:
+      - 'composer.json'
+
+  health:
+    command: 'php bin/sicare health'
+    options:
+      cache: false
+
+  migrate:
+    command: 'php bin/sicare migrate'
+    options:
+      cache: false
+
+  export-checklogs:
+    command: 'php bin/sicare export-checklogs'
+    options:
+      cache: false
+
+  changelog:
+    command: 'php bin/sicare changelog'
+    options:
+      cache: false
+
+  lint:
+    script: |
+      find src bin tests -type f -exec php -l {} + >/dev/null
+    inputs:
+      - 'src/**/*.php'
+      - 'bin/*'
+      - 'tests/**/*.php'
+    options:
+      shell: true
+
+  test:
+    command: 'php vendor/bin/phpunit --testdox'
+    deps:
+      - 'php-core:test'
+    inputs:
+      - 'src/**/*.php'
+      - 'bin/*'
+      - 'tests/**/*.php'
+      - 'phpunit.xml'
+
+  check:
+    deps:
+      - 'lint'
+      - 'test'

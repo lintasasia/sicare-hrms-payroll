@@ -1,0 +1,43 @@
+# https://moonrepo.dev/docs/config/project
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/v2/project.json
+$schema: 'https://moonrepo.dev/schemas/v2/project.json'
+
+layer: library
+language: unknown
+toolchains:
+  default: system
+stack: backend
+tags: ['package', 'php', 'core']
+
+id: 'php-core'
+
+project:
+  title: 'siCare PHP Core Library'
+  description: 'Shared domain models, services, database, session, JWT, and security helpers for PHP apps.'
+
+tasks:
+  install:
+    command: 'composer install --no-interaction'
+    inputs:
+      - 'composer.json'
+
+  lint:
+    script: |
+      find src tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l >/dev/null
+    inputs:
+      - 'src/**/*.php'
+      - 'tests/**/*.php'
+    options:
+      shell: true
+
+  test:
+    command: 'php vendor/bin/phpunit --testdox'
+    inputs:
+      - 'src/**/*.php'
+      - 'tests/**/*.php'
+      - 'phpunit.xml'
+
+  check:
+    deps:
+      - 'lint'
+      - 'test'

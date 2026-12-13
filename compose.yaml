@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
+
+# Modular Docker Compose definition following Zero One Group Monorepo standard.
+# Enabled by default:
+# - siCare Web (8000): PHP 8.3 Apache HRMS & Payroll web portal (apps/sicare).
+# - siCare API (8001): PHP 8.3 Apache stateless M2M REST API & webhook service (apps/api).
+# - MySQL (3306): Primary relational database.
+# - Redis (6379): Hybrid session store & application cache.
+# - Mailpit (1025, 8025): Local SMTP testing tool.
+# - Jaeger (16686, 4317, 4318): Activated via `--profile instrumented` (`pnpm compose:instrumented`).
+
+name: sicare
+
+networks:
+  sicare_network:
+    name: sicare_network
+    driver: bridge
+
+include:
+  - ./docker/_stacks_/mysql.yaml # 3306
+  - ./docker/_stacks_/redis.yaml # 6379
+  - ./docker/_stacks_/mailpit.yaml # 1025, 8025
+  - ./docker/_stacks_/sicare.yaml # 8000
+  - ./docker/_stacks_/api.yaml # 8001
+  - ./docker/_stacks_/instrumentation.yaml # profile: instrumented
+  # - ./docker/_stacks_/minio.yaml # 9100, 9101, 8010
+  # - ./docker/_stacks_/postgres.yaml # 5432, 54321

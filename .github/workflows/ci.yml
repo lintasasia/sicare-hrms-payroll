@@ -1,0 +1,122 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+name: CI Quality Gate
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - stg
+      - pro
+      - monorepo
+  pull_request:
+    branches:
+      - main
+      - dev
+      - stg
+      - pro
+      - monorepo
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  workspace-quality:
+    name: Workspace Format, Lint & Compose
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node & pnpm toolchain
+        uses: ./.github/setup-sdk
+        with:
+          installPhp: 'false'
+          nodeVersion: '24'
+
+      - name: Install workspace tooling
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Check workspace formatting (oxfmt)
+        run: pnpm format:check
+
+      - name: Lint workspace scripts (oxlint)
+        run: pnpm lint:js
+
+      - name: Verify moon system toolchain
+        run: pnpm exec moon toolchain info system
+
+      - name: Validate modular Docker Compose config
+        run: docker compose -f compose.yaml config -q
+
+  pr-conventions:
+    name: Conventional PR Title Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate Conventional Commits PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! printf '%s\n' "$PR_TITLE" | grep -qE '^(feat|fix|chore|docs|style|refactor|perf|test|build|ci|revert)(\(.+\))?!?: .+'; then
+            echo "ERROR: Invalid PR title: $PR_TITLE"
+            echo "Expected: <type>(<optional-scope>): <description>"
+            exit 1
+          fi
+
+  php-tests:
+    name: PHP ${{ matrix.php }} (${{ matrix.project.id }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+        project:
+          - id: php-core
+            dir: packages/php-core
+            lint_targets: 'src tests'
+          - id: api
+            dir: apps/api
+            lint_targets: 'src public tests'
+          - id: cli
+            dir: apps/cli
+            lint_targets: 'bin src tests'
+          - id: sicare
+            dir: apps/sicare
+            lint_targets: 'app public database tests'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP & Composer
+        uses: ./.github/setup-sdk
+        with:
+          phpVersion: ${{ matrix.php }}
+          installNode: 'false'
+
+      - name: Validate Composer manifest
+        working-directory: ${{ matrix.project.dir }}
+        run: composer validate --no-check-publish --no-interaction
+
+      - name: Install Composer dependencies
+        working-directory: ${{ matrix.project.dir }}
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Lint PHP syntax
+        working-directory: ${{ matrix.project.dir }}
+        run: |
+          find ${{ matrix.project.lint_targets }} -type f \( -name '*.php' -o -path 'bin/*' \) -print0 | xargs -0 -n1 php -l >/dev/null
+
+      - name: Run PHPUnit test suite
+        working-directory: ${{ matrix.project.dir }}
+        run: php vendor/bin/phpunit --testdox

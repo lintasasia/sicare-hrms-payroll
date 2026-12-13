@@ -6,7 +6,7 @@
         Options -MultiViews -Indexes
     </IfModule>
 
-    # Forward all requests to the public/ directory
-    RewriteCond %{REQUEST_URI} !^/public/
-    RewriteRule ^(.*)$ public/$1 [L]
+    # Forward all requests to the apps/sicare/public/ directory (Monorepo Compatibility Bridge)
+    RewriteCond %{REQUEST_URI} !^/apps/sicare/public/
+    RewriteRule ^(.*)$ apps/sicare/public/$1 [L]
 </IfModule>

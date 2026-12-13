@@ -159,5 +159,3 @@ storage/*.key
 !**/public/.well-known/acme-challenge/.gitkeep
 **/database/database.sqlite
 
-# Temporary reference directory (removed in Part 5)
-/monorepo/

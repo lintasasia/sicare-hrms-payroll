@@ -1,0 +1,16 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/../vendor/autoload.php';
+
+if (!defined('SICARE_APP_PATH')) {
+    define('SICARE_APP_PATH', dirname(__DIR__, 2) . '/sicare');
+}
+
+$kernel = new \App\Cli\ConsoleKernel();
+$result = $kernel->run($_SERVER['argv'] ?? ['sicare', 'list']);
+
+echo $result['output'];
+exit($result['exitCode']);

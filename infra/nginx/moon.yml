@@ -1,0 +1,17 @@
+# https://moonrepo.dev/docs/config/project
+# yaml-language-server: $schema=https://moonrepo.dev/schemas/v2/project.json
+$schema: 'https://moonrepo.dev/schemas/v2/project.json'
+
+layer: configuration
+language: unknown
+toolchains:
+  default: system
+stack: infrastructure
+tags: ['config', 'infra', 'nginx']
+
+# Overrides the name (identifier) of the project
+id: 'nginx'
+
+project:
+  title: 'Nginx Infrastructure Config'
+  description: 'Reverse proxy and PHP-FPM virtual host templates for siCare.'
