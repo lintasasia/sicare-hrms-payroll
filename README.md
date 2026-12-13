@@ -15,6 +15,7 @@
 
 ```text
 .
+├── .github/                     # Template PR/Issue, setup-sdk action, CI Quality Gate & deployment workflows
 ├── .moon/                       # Konfigurasi Moonrepo v2 (workspace, toolchains, global tasks, git hooks)
 ├── .vscode/                     # Konfigurasi formatter & rekomendasi ekstensi IDE
 ├── apps/                        # Aplikasi & service independen yang dapat dideploy terpisah
@@ -112,7 +113,9 @@ pnpm run dev:api
 
 ---
 
-## Quality Gates & Pengujian Multi-Project
+## Quality Gates, CI/CD & Pengujian Multi-Project
+
+Seluruh pengecekan di bawah dijalankan secara otomatis pada setiap `push`/`pull_request` oleh [CI Quality Gate](.github/workflows/ci.yml) (menggunakan [setup-sdk](.github/setup-sdk/action.yml)), disertai pembersihan cache mingguan di [Cleanup Workflow](.github/workflows/cleanup.yml):
 
 ```bash
 # Format & lint lintas workspace (Oxc)

@@ -1,0 +1,56 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-action.json
+
+# @reference: https://docs.github.com/en/actions/creating-actions/creating-a-composite-action
+
+name: setup-sdk
+description: Prepare PHP, Composer, Node.js, and pnpm toolchain for the siCare monorepo
+
+inputs:
+  phpVersion:
+    description: 'Specify PHP version to install when installPhp is true'
+    required: false
+    default: '8.3'
+  nodeVersion:
+    description: 'Specify Node.js version to install when installNode is true'
+    required: false
+    default: '24'
+  installPhp:
+    description: 'Whether to setup PHP and Composer'
+    required: false
+    default: 'true'
+  installNode:
+    description: 'Whether to setup pnpm and Node.js'
+    required: false
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Setup PHP & Composer
+      if: ${{ inputs.installPhp == 'true' }}
+      uses: shivammathur/setup-php@v2
+      with:
+        php-version: ${{ inputs.phpVersion }}
+        extensions: pdo, pdo_mysql, pdo_sqlite, mbstring, gd, intl, zip, bcmath, curl, fileinfo, openssl, json
+        tools: composer:v2
+        coverage: none
+
+    - name: Cache Composer packages
+      if: ${{ inputs.installPhp == 'true' }}
+      uses: actions/cache@v4
+      with:
+        path: ~/.composer/cache/files
+        key: ${{ runner.os }}-composer-${{ inputs.phpVersion }}-${{ hashFiles('**/composer.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-composer-${{ inputs.phpVersion }}-
+
+    - name: Setup pnpm
+      if: ${{ inputs.installNode == 'true' }}
+      uses: pnpm/action-setup@v4
+
+    - name: Setup Node.js
+      if: ${{ inputs.installNode == 'true' }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.nodeVersion }}
+        cache: 'pnpm'
