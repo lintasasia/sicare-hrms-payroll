@@ -2,9 +2,12 @@
 
 Dokumen ini merangkum hasil audit keamanan penuh (`/security-audit`) terhadap repository `lintasasia/sicare-hrms-payroll` (branch `fix/backend-issues`, commit dasar `c4b5933`) serta daftar perbaikan keamanan, perbaikan bug menu/API/RBAC/SQL yang diterapkan pada rilis SemVer **`2.0.1`** (`2026-12-09`, melampaui `002.000.000` di [`changelog.json`](../changelog.json)).
 
+> [!NOTE]
+> Pasca standarisasi multi-project monorepo (`v2.0.2`), lapisan bersama `Config/`, `Models/`, `Services/`, `Session/`, dan `helpers.php` telah diekstrak ke `packages/php-core/src/`, endpoint M2M `/api/v1/*` memiliki layanan terpisah di `apps/api/`, sementara `apps/sicare/` menaungi `app/Controllers/`, `public/`, `resources/`, `database/`, dan `storage/`.
+
 ## 1. Ringkasan Hasil Audit Baseline
 
-Audit penuh 6 fase (`standard` profile) diselesaikan pada seluruh ruang lingkup (`public/`, `app/`, `resources/`, `database/`, `config/`):
+Audit penuh 6 fase (`standard` profile) diselesaikan pada seluruh ruang lingkup aplikasi (`apps/sicare/{public,app/Controllers,resources,database}` & kernel inti di `packages/php-core/src/`):
 
 - **Total Catatan Dievaluasi**: 57 catatan
 - **Terkonfirmasi (Confirmed)**: **52 temuan**

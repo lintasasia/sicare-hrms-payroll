@@ -4,50 +4,55 @@
 
 ---
 
-## 🗂️ Peta Perubahan Folder (Folder Change Map)
+## 🗂️ Peta Perubahan Folder (Folder Change Map — Multi-Project Monorepo)
 
-```
+```text
 siCare/
-├── app/
+├── packages/php-core/src/        # Shared Composer Library (`sicare/core`)
 │   ├── Config/
 │   │   ├── Container.php         ✅ PSR-11 Dependency Injection Container (Autowiring)
 │   │   ├── Database.php          🔒 HARDENED — Hide PDOException details outside local debug
 │   │   ├── JwtHelper.php         🔒 HARDENED — Fail-closed production secret, HS256 & mandatory exp
 │   │   ├── Migration.php         ✅ Interface contract
 │   │   ├── Migrator.php          ✅ Migration runner
+│   │   ├── SchemaHealer.php      ✅ Idempotent schema healer
 │   │   └── SimpleCache.php       🔒 HARDENED — JSON serialization (no PHP unserialize), 0750
-│   ├── Controllers/              🔒 HARDENED (15 Controllers: RBAC, CSRF, IDOR, SSRF, SQL & Upload MIME fixes)
-│   │   ├── ApiController.php     🔒 Remove hardcoded API key fallback, fixed HY093, input validation
-│   │   ├── ApprovalController.php 🔒 Strict maker-checker (Executive/Superadmin), role_id sync
-│   │   ├── AttendanceController.php 🔒 Filter settings secrets, REMOTE_ADDR, isWifiIp, CSRF correct()
-│   │   ├── AuditLogController.php 🔒 SSRF testEmail guard, hash_equals CSRF, mask smtp_password
-│   │   ├── AuthController.php    🔒 session_regenerate_id, OAuth state/TLS, finfo upload, owner check
-│   │   ├── CorrectionController.php 🔒 FOR UPDATE lock, no self-approval, fail-closed viewFile
-│   │   ├── DashboardController.php 🔒 Path traversal block, menu/profile RBAC, Redis+MySQL purge
-│   │   ├── DepartmentController.php 🔒 Cycle check + rollback, 4-param delete() audit log fix
-│   │   ├── EmployeeMasterController.php 🔒 Strip password_hash/tokens, superadmin guard, write isolation
-│   │   ├── ImportExportController.php 🔒 Export RBAC, CSV formula escaping, role-safe UPSERT
-│   │   ├── LeaveController.php   🔒 FOR UPDATE lock, no self-approval, pending quota, manager/hrops ESS
-│   │   ├── NotificationController.php 🔒 DB department lookup, exclude candidate attendance stream
-│   │   ├── PayrollController.php 🔒 CSRF checks, HY093 webhook fix, active employee filter
-│   │   ├── RecruitmentController.php 🔒 Interview/offer ownership, eval dept scope, upload MIME, audit schema
-│   │   ├── ReflectionController.php 🔒 Lock submitted status, manager department scope
-│   │   ├── ReimbursementController.php 🔒 FOR UPDATE lock, no self-approval, strict MIME extension
-│   │   ├── RequisitionController.php 🔒 3-stage strict approval, strict MIME upload, safe portfolio URL
-│   │   └── SettingsController.php 🔒 Superadmin-only system_api_key, SSRF testFinanceApi, CSRF
-│   ├── Services/
-│   │   └── FinanceApiService.php 🔒 SSRF validation & disable HTTP redirects
+│   ├── Models/                   🔒 6 Entity Models (UUID v4, Prepared Statements)
+│   ├── Services/                 🔒 Business Services (FinanceApiService SSRF guard, LegalDocumentService, dll.)
 │   ├── Session/
 │   │   └── UnifiedSessionHandler.php 🔒 SessionUpdateTimestampHandlerInterface & SameSite=Lax
-│   └── helpers.php               🔒 verify_csrf_token, SSRF/redirect/URL/CSV sanitizers, purge_user_sessions
-├── public/
-│   ├── index.php                 🔒 HTTPS secure cookie, JWT claim binding, onboarding owner authz
-│   ├── sw.js                     🔒 Do not cache authenticated text/html responses
-│   └── uploads/.htaccess         🆕 Disable PHP execution & block unsafe inline extensions
-├── resources/views/              🔒 Escaped DOM sinks, auto X-CSRF-TOKEN fetch, excluded candidate SSE
-├── docs/                         🆕 Basis pengetahuan teknis terstruktur (7 dokumen MD)
-├── changelog.json                ⚡ Entry versi 2.0.1 ditambahkan
-└── changelog.md                  ⚡ Entry versi 2.0.1 ditambahkan
+│   └── helpers.php               🔒 verify_csrf_token, SSRF/redirect/URL/CSV sanitizers, sicare_app_path()
+├── apps/api/                     🆕 Headless M2M REST API & Finance Webhook Gateway (`App\Api\ApiGateway`)
+├── apps/cli/                     🆕 PHP CLI Console Runner (`bin/sicare`: health, migrate, export, changelog)
+└── apps/sicare/
+    ├── app/Controllers/          🔒 HARDENED (19 Controllers: RBAC, CSRF, IDOR, SSRF, SQL & Upload MIME fixes)
+    │   ├── ApiController.php     🔒 Remove hardcoded API key fallback, fixed HY093, input validation
+    │   ├── ApprovalController.php 🔒 Strict maker-checker (Executive/Superadmin), role_id sync
+    │   ├── AttendanceController.php 🔒 Filter settings secrets, REMOTE_ADDR, isWifiIp, CSRF correct()
+    │   ├── AuditLogController.php 🔒 SSRF testEmail guard, hash_equals CSRF, mask smtp_password
+    │   ├── AuthController.php    🔒 session_regenerate_id, OAuth state/TLS, finfo upload, owner check
+    │   ├── ContractTemplateController.php ✅ Manajemen template & klausul kontrak legal
+    │   ├── CorrectionController.php 🔒 FOR UPDATE lock, no self-approval, fail-closed viewFile
+    │   ├── DashboardController.php 🔒 Path traversal block, menu/profile RBAC, Redis+MySQL purge
+    │   ├── DepartmentController.php 🔒 Cycle check + rollback, 4-param delete() audit log fix
+    │   ├── EmployeeMasterController.php 🔒 Strip password_hash/tokens, superadmin guard, write isolation
+    │   ├── ImportExportController.php 🔒 Export RBAC, CSV formula escaping, role-safe UPSERT
+    │   ├── LeaveController.php   🔒 FOR UPDATE lock, no self-approval, pending quota, manager/hrops ESS
+    │   ├── NotificationController.php 🔒 DB department lookup, exclude candidate attendance stream
+    │   ├── PayrollController.php 🔒 CSRF checks, HY093 webhook fix, active employee filter
+    │   ├── RecruitmentController.php 🔒 Interview/offer ownership, eval dept scope, upload MIME, audit schema
+    │   ├── ReflectionController.php 🔒 Lock submitted status, manager department scope
+    │   ├── ReimbursementController.php 🔒 FOR UPDATE lock, no self-approval, strict MIME extension
+    │   ├── RequisitionController.php 🔒 3-stage strict approval, strict MIME upload, safe portfolio URL
+    │   └── SettingsController.php 🔒 Superadmin-only system_api_key, SSRF testFinanceApi, CSRF
+    ├── public/
+    │   ├── index.php             🔒 HTTPS secure cookie, JWT claim binding, onboarding owner authz
+    │   ├── sw.js                 🔒 Do not cache authenticated text/html responses
+    │   └── uploads/.htaccess     🆕 Disable PHP execution & block unsafe inline extensions
+    ├── resources/views/          🔒 Escaped DOM sinks, auto X-CSRF-TOKEN fetch, excluded candidate SSE
+    ├── docs/                     🆕 Basis pengetahuan teknis terstruktur (7 dokumen MD)
+    ├── changelog.json            ⚡ Entry versi rilis tercatat
+    └── changelog.md              ⚡ Entry versi rilis tercatat
 ```
 
 ---
@@ -80,14 +85,14 @@ siCare/
 
 ## 3. ✅ MVC Architecture — PASS
 
-| Komponen MVC            | Status  | Detail                                                                   |
-| ----------------------- | ------- | ------------------------------------------------------------------------ |
-| **Model** (Data)        | ✅ PASS | 6 Model entitas terisolasi di `app/Models/`                              |
-| **View** (Presentation) | ✅ PASS | PHP templates di `resources/views/` — murni antarmuka pengguna           |
-| **Controller** (Logic)  | ✅ PASS | 14 HTTP Controllers di `app/Controllers/`                                |
-| **Front Controller**    | ✅ PASS | `public/index.php` — single entry point dengan DI resolution via `app()` |
-| **URL Routing**         | ✅ PASS | Path-based routing terpusat di `index.php`                               |
-| **Template Separation** | ✅ PASS | Layout, parts, pages terpisah secara terstruktur                         |
+| Komponen MVC            | Status  | Detail                                                                             |
+| ----------------------- | ------- | ---------------------------------------------------------------------------------- |
+| **Model** (Data)        | ✅ PASS | 6 Model entitas terisolasi di `packages/php-core/src/Models/`                      |
+| **View** (Presentation) | ✅ PASS | PHP templates di `apps/sicare/resources/views/` — murni antarmuka pengguna         |
+| **Controller** (Logic)  | ✅ PASS | HTTP Controllers di `apps/sicare/app/Controllers/` & Gateway di `apps/api/src/`    |
+| **Front Controller**    | ✅ PASS | `apps/sicare/public/index.php` & `apps/api/public/index.php` dengan DI via `app()` |
+| **URL Routing**         | ✅ PASS | Path-based routing terpusat di `index.php`                                         |
+| **Template Separation** | ✅ PASS | Layout, parts, pages terpisah secara terstruktur                                   |
 
 ---
 
@@ -165,7 +170,7 @@ siCare/
           │
           ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ 1. PRESENTATION LAYER GATE (public/index.php)                               │
+│ 1. PRESENTATION LAYER GATE (apps/sicare/public/index.php & apps/api)        │
 │ --------------------------------------------------------------------------- │
 │ • Validasi JWT Token (JwtHelper::validateToken) pada POST write operations   │
 │ • Validasi Active Session State (user_id)                                   │
@@ -174,7 +179,7 @@ siCare/
                                      │ Valid
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ 2. BUSINESS LAYER GATE (app/Controllers/* & app/Services/*)                 │
+│ 2. BUSINESS LAYER GATE (app/Controllers/* & packages/php-core/src/Services) │
 │ --------------------------------------------------------------------------- │
 │ • Validasi CSRF Token (hash_equals)                                         │
 │ • Validasi Hak Akses Role (checkAccess / authorize)                         │
@@ -184,7 +189,7 @@ siCare/
                                      │ Valid
                                      ▼
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│ 3. DATA LAYER GATE (app/Models/*)                                           │
+│ 3. DATA LAYER GATE (packages/php-core/src/Models/*)                         │
 │ --------------------------------------------------------------------------- │
 │ • Validasi Defensive Input (non-empty check, RFC email filter, range check) │
 │ • Strict Type Hinting (string $userId, int $year)                           │

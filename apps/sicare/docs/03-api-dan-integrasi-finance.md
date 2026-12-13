@@ -4,7 +4,8 @@ Dokumen ini menjelaskan seluruh antarmuka API mesin-ke-mesin (M2M), integrasi du
 
 ## 1. Integrasi Biometrik Presensi (Inbound M2M)
 
-- **Endpoint**: `POST /api/v1/attendance` -> `ApiController::syncAttendance()`
+- **Entrypoint Layanan**: Dalam arsitektur multi-project monorepo, seluruh route `/api/v1/*` dilayani oleh microservice independen `apps/api/public/index.php` (`App\Api\ApiGateway::dispatch()`, port default `8001` lewat [infra/nginx/sicare.conf.example](../../../infra/nginx/sicare.conf.example)) sekaligus tetap kompatibel melalui controller di `apps/sicare` (`ApiController::syncAttendance()`).
+- **Endpoint**: `POST /api/v1/attendance` -> `App\Api\ApiGateway::handleBiometricSync()` / `ApiController::syncAttendance()`
 - **Autentikasi**: Wajib header `X-API-Key: <kunci>` (parameter query/body `api_key` ditolak untuk mencegah kebocoran token di log URL).
 - **Sumber Kunci Valid**:
     1. `global_settings` di database dengan kunci `system_api_key` atau `api_key`.
@@ -32,7 +33,7 @@ Dokumen ini menjelaskan seluruh antarmuka API mesin-ke-mesin (M2M), integrasi du
     - `work_mode`: whitelist `['WFO', 'WFA', 'WFH']`.
     - Identitas dicocokkan pada user aktif (`is_deleted = 0 AND is_suspended = 0`).
 
-## 2. Integrasi Finance ERP (`App\Services\FinanceApiService`)
+## 2. Integrasi Finance ERP (`packages/php-core/src/Services/FinanceApiService.php`)
 
 Komunikasi berlangsung dua arah: siCare dapat menarik status pembayaran slip gaji (Outbound) maupun menerima push webhook real-time dari Finance ERP (Inbound).
 
@@ -54,7 +55,7 @@ Mengambil konfigurasi dari `global_settings` (`finance_api_url`, `finance_api_ke
     - `validate_external_url_ssrf()` memblokir IP privat/loopback/link-local/metadata (`127.0.0.0/8`, `10.0.0.0/8`, `169.254.169.254`, `192.168.0.0/16`, dll.) serta skema selain `http`/`https`.
     - Di `testFinanceApi()`, jika pemanggil mengganti URL uji, wajib menyertakan API Key baru agar `finance_api_key` tersimpan tidak dapat dibocorkan ke host pihak ketiga.
 
-### B. Inbound Webhook (`PayrollController::receiveFinanceWebhook`)
+### B. Inbound Webhook (`App\Api\ApiGateway::handleFinanceWebhook` / `PayrollController::receiveFinanceWebhook`)
 
 - **Endpoint**: `POST /api/v1/webhook/payroll-payment` atau `POST /api/v1/finance/push-slip`
 - **Autentikasi**: Header `X-API-Key` dicocokkan terhadap `global_settings.finance_api_key` atau `$_ENV['FINANCE_API_KEY']` via `hash_equals()`.

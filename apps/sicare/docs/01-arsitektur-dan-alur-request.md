@@ -1,10 +1,10 @@
 # 01 — Arsitektur & Alur Request
 
-## 1. Front Controller (`public/index.php`)
+## 1. Front Controller (`apps/sicare/public/index.php` & `apps/api/public/index.php`)
 
-Seluruh permintaan HTTP masuk melalui `public/index.php`. Urutan eksekusinya adalah sebagai berikut:
+Seluruh permintaan HTTP Web Portal masuk melalui `apps/sicare/public/index.php` (sedangkan endpoint M2M `/api/v1/*` dapat dilayani secara independen oleh `apps/api/public/index.php` -> `App\Api\ApiGateway` di Nginx upstream `:8001`). Urutan eksekusi di Web Portal adalah sebagai berikut:
 
-1. **Autoload & Environment**: Memuat `vendor/autoload.php` dan variabel `.env` via `Dotenv\Dotenv::createImmutable`, lalu menetapkan timezone default ke `APP_TIMEZONE` (`Asia/Jakarta`).
+1. **Autoload, `SICARE_APP_PATH`, & Environment**: Memuat `apps/sicare/vendor/autoload.php` (termasuk shared kernel `sicare/core` dari `packages/php-core/src/`), mendefinisikan konstanta `SICARE_APP_PATH` agar helper `sicare_app_path()` selalu mengarah ke direktori aplikasi `apps/sicare/`, memuat `.env` via `Dotenv\Dotenv::createImmutable`, dan menetapkan timezone ke `APP_TIMEZONE` (`Asia/Jakarta`).
 2. **Konfigurasi Cookie & Sesi PHP**:
     - `session.use_strict_mode = 1`
     - `session.use_cookies = 1`, `session.use_only_cookies = 1`
@@ -23,7 +23,7 @@ Seluruh permintaan HTTP masuk melalui `public/index.php`. Urutan eksekusinya ada
     - `JwtHelper::validateToken()` memverifikasi tanda tangan HS256 (menolak `alg != HS256` / `none`), mewajibkan klaim `exp` numerik yang belum kedaluwarsa, dan `index.php` mengikat `$jwtPayload['user_id'] === $_SESSION['user_id']`.
     - Cookie `$_COOKIE['jwt_token']` **tidak diterima** sebagai otorisasi `POST` oleh middleware untuk mencegah CSRF berbasis cookie semata; client harus mengirimkannya secara eksplisit di header (`X-JWT-Token`) atau form (`jwt_token`).
 
-## 2. Proteksi CSRF & Token Helper (`app/helpers.php`)
+## 2. Proteksi CSRF & Token Helper (`packages/php-core/src/helpers.php`)
 
 - Setiap sesi memiliki `$_SESSION['csrf_token']` sepanjang 64 hex karakter (`bin2hex(random_bytes(32))`).
 - `verify_csrf_token()` memeriksa `$_POST['csrf_token']` atau header `HTTP_X_CSRF_TOKEN` terhadap `$_SESSION['csrf_token']` dengan `hash_equals()`.
