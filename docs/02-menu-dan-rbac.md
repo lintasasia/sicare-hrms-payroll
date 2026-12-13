@@ -17,38 +17,42 @@ Seluruh navigasi menu di sidebar didefinisikan secara terpusat di [`resources/vi
 
 ### Menu Bersama (Semua Role Terautentikasi)
 
-| Menu Sidebar | URL | Keterangan Akses |
-|---|---|---|
-| **Beranda** | `/<roleFolder>/dashboard` | Dashboard sesuai role (`manager` untuk `hiring_manager`, `hrops` untuk `hr_ops`) |
-| **Changelog Rilis** | `/changelogs` | Riwayat versi sistem |
-| **Pedoman Penomoran** | `/changelogs/guide` | Khusus `superadmin` dan `admin` |
-| **Profil Widget** *(footer)* | `/<roleFolder>/profile` | Profil pengguna (`candidate` -> `pages/candidate/profile`; role internal -> `pages/employee/profile`) |
+| Menu Sidebar                 | URL                       | Keterangan Akses                                                                                      |
+| ---------------------------- | ------------------------- | ----------------------------------------------------------------------------------------------------- |
+| **Beranda**                  | `/<roleFolder>/dashboard` | Dashboard sesuai role (`manager` untuk `hiring_manager`, `hrops` untuk `hr_ops`)                      |
+| **Changelog Rilis**          | `/changelogs`             | Riwayat versi sistem                                                                                  |
+| **Pedoman Penomoran**        | `/changelogs/guide`       | Khusus `superadmin` dan `admin`                                                                       |
+| **Profil Widget** _(footer)_ | `/<roleFolder>/profile`   | Profil pengguna (`candidate` -> `pages/candidate/profile`; role internal -> `pages/employee/profile`) |
 
 ### Menu Spesifik per Role
 
 #### `candidate`
+
 - Dashboard Lowongan (`/candidate/jobs`)
 - Jadwal Wawancara (`/candidate/interviews`)
 - Penawaran & Kontrak (`/candidate/offerings`)
 - Wizard Onboarding (`/candidate/onboarding`)
 
 #### `employee`
+
 - Profil Pribadi (`/employee/profile`)
 - Menu Presensi (`/employee/attendance`)
 - Cuti & Izin (`/employee/leaves`)
 - Finansial Mandiri (`/employee/finance`)
 - Reimbursement (`/employee/reimbursements`)
-- Refleksi Diri (`/employee/reflection`) — *Wajib diisi per kuartal; menu lain dikunci di sidebar sampai status `submitted`/`completed` (kecuali karyawan baru < 60 hari).*
+- Refleksi Diri (`/employee/reflection`) — _Wajib diisi per kuartal; menu lain dikunci di sidebar sampai status `submitted`/`completed` (kecuali karyawan baru < 60 hari)._
 
 #### `recruiter`
+
 - Manajemen Lowongan (`/recruiter/jobs`)
 - Pipeline ATS (`/recruiter/ats`)
 - Jadwal Wawancara (`/recruiter/interviews`)
 - Kontrak & Offering (`/recruiter/offerings`)
 
 #### `hiring_manager`
-- Presensi Mandiri (`/employee/attendance`) *(menu bersama ESS)*
-- Cuti & Izin Saya (`/employee/leaves`) *(menu bersama ESS)*
+
+- Presensi Mandiri (`/employee/attendance`) _(menu bersama ESS)_
+- Cuti & Izin Saya (`/employee/leaves`) _(menu bersama ESS)_
 - Anggota Tim (`/manager/team`)
 - Permintaan Tenaga Kerja (`/manager/requisitions`)
 - Review Kandidat (`/manager/candidates`)
@@ -57,8 +61,9 @@ Seluruh navigasi menu di sidebar didefinisikan secara terpusat di [`resources/vi
 - Refleksi Tim (`/manager/reflection`)
 
 #### `hr_ops`
-- Presensi Mandiri (`/employee/attendance`) *(menu bersama ESS)*
-- Cuti & Izin Saya (`/employee/leaves`) *(menu bersama ESS)*
+
+- Presensi Mandiri (`/employee/attendance`) _(menu bersama ESS)_
+- Cuti & Izin Saya (`/employee/leaves`) _(menu bersama ESS)_
 - Pemrosesan Penggajian (`/hrops/payroll`)
 - Verifikasi Klaim (`/hrops/reimbursements`)
 - Sinkronisasi Finance (`/hrops/finance-sync`)
@@ -68,25 +73,28 @@ Seluruh navigasi menu di sidebar didefinisikan secara terpusat di [`resources/vi
 - Refleksi Karyawan (`/hrops/reflection`)
 
 #### `admin`
+
 - Struktur Departemen (`/admin/departments`)
 - Manajemen Pengguna (`/admin/users`)
 - Sinkronisasi Finance (`/admin/finance-sync`)
 - Pengaturan Sistem (`/admin/settings`)
 
 #### `executive`
+
 - Dashboard Analitik (`/executive/analytics`)
 - Persetujuan Anggaran (`/executive/budgets`)
 - Persetujuan Mutasi (`/executive/approvals`)
 - Persetujuan Rekrutmen (`/executive/requisitions`)
-- Persetujuan Payroll (`/executive/payroll` — *khusus transisi `Draft -> Approved`*)
-- Data Karyawan (`/executive/employees` — *read-only*)
-- Laporan Absensi (`/executive/attendance` — *read-only*)
-- Cuti & Reimbursement (`/executive/hr-requests` — *read-only*)
-- Sinkronisasi Finance (`/executive/finance-sync` — *read-only*)
-- Audit Log & Security (`/superadmin/audit` — *read-only*)
+- Persetujuan Payroll (`/executive/payroll` — _khusus transisi `Draft -> Approved`_)
+- Data Karyawan (`/executive/employees` — _read-only_)
+- Laporan Absensi (`/executive/attendance` — _read-only_)
+- Cuti & Reimbursement (`/executive/hr-requests` — _read-only_)
+- Sinkronisasi Finance (`/executive/finance-sync` — _read-only_)
+- Audit Log & Security (`/superadmin/audit` — _read-only_)
 - Analitik Refleksi (`/executive/reflection`)
 
 #### `superadmin`
+
 - Pratinjau Dokumen Legal (`/superadmin/contracts`)
 - Manajemen Pengguna (`/superadmin/users`)
 - Sinkronisasi Finance (`/superadmin/finance-sync`)
@@ -100,12 +108,12 @@ Seluruh navigasi menu di sidebar didefinisikan secara terpusat di [`resources/vi
 
 1. **Sinkronisasi Session dengan DB**: `public/index.php` memperbarui `role`, `role_id`, `department_id`, dan `job_title` di setiap request dari tabel `users` sehingga perubahan role/suspensi langsung berlaku tanpa menunggu logout.
 2. **Isolasi Departemen (`hiring_manager`)**:
-   - `EmployeeMasterController::list()` hanya mengembalikan staf di departemen manajer beserta turunannya (read-only; method tulis `save`/`delete`/`restore`/`toggleSuspend` menolak `hiring_manager`).
-   - `LeaveController`, `ReimbursementController`, `AttendanceController`, `RecruitmentController::submitEvaluation()`, dan `ReflectionController::submitFeedback()` memverifikasi departemen target terhadap hirarki departemen manajer.
+    - `EmployeeMasterController::list()` hanya mengembalikan staf di departemen manajer beserta turunannya (read-only; method tulis `save`/`delete`/`restore`/`toggleSuspend` menolak `hiring_manager`).
+    - `LeaveController`, `ReimbursementController`, `AttendanceController`, `RecruitmentController::submitEvaluation()`, dan `ReflectionController::submitFeedback()` memverifikasi departemen target terhadap hirarki departemen manajer.
 3. **Pemisahan Maker-Checker (`ApprovalController` & `EmployeeMasterController`)**:
-   - Ketika `admin`/`hr_ops` mengubah `role`, `department_id`, atau `job_title`, sistem membuat entri `approval_requests` berstatus `PENDING`.
-   - `ApprovalController::approve()`/`reject()` hanya mengizinkan `executive` dan `superadmin`, menolak self-approval (`target_user_id === session user_id` atau `requester_id === session user_id`), melindungi akun `superadmin`, dan menjaga sinkronisasi kolom `users.role` + `users.role_id`.
+    - Ketika `admin`/`hr_ops` mengubah `role`, `department_id`, atau `job_title`, sistem membuat entri `approval_requests` berstatus `PENDING`.
+    - `ApprovalController::approve()`/`reject()` hanya mengizinkan `executive` dan `superadmin`, menolak self-approval (`target_user_id === session user_id` atau `requester_id === session user_id`), melindungi akun `superadmin`, dan menjaga sinkronisasi kolom `users.role` + `users.role_id`.
 4. **Proteksi Akun `superadmin`**:
-   - Non-superadmin dilarang membuat, mengubah, mereset password, mengekspor/UPSERT menimpa, menangguhkan, menghapus sementara/permanen, atau memulihkan akun ber-role `superadmin`.
+    - Non-superadmin dilarang membuat, mengubah, mereset password, mengekspor/UPSERT menimpa, menangguhkan, menghapus sementara/permanen, atau memulihkan akun ber-role `superadmin`.
 5. **Impersonasi (`AuthController::impersonate`)**:
-   - Hanya `superadmin`, wajib `POST` dengan CSRF + JWT valid, meregenerasi ID sesi, dan merotasi `$_SESSION['jwt_token']` agar klaim `user_id` di JWT selalu konsisten dengan user yang sedang disimulasikan.
+    - Hanya `superadmin`, wajib `POST` dengan CSRF + JWT valid, meregenerasi ID sesi, dan merotasi `$_SESSION['jwt_token']` agar klaim `user_id` di JWT selalu konsisten dengan user yang sedang disimulasikan.
