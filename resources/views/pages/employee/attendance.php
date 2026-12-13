@@ -74,73 +74,83 @@ $todayStatus = ($isHoliday && !$hasClockIn) ? 'libur' : ($today['status'] ?? 'al
 
 
 // Status colour helpers
-function statusBadge($status) {
-    return match($status) {
-        'tepat waktu' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        'awal'        => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-        'terlambat'   => 'bg-amber-50 text-amber-700 border-amber-200',
-        'sakit/izin'  => 'bg-blue-50 text-blue-700 border-blue-200',
-        'libur'       => 'bg-indigo-50 text-indigo-700 border-indigo-200',
-        default       => 'bg-red-50 text-red-700 border-red-200',
-    };
+if (!function_exists('statusBadge')) {
+    function statusBadge($status) {
+        return match($status) {
+            'tepat waktu' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            'awal'        => 'bg-indigo-50 text-indigo-700 border-indigo-200',
+            'terlambat'   => 'bg-amber-50 text-amber-700 border-amber-200',
+            'sakit/izin'  => 'bg-blue-50 text-blue-700 border-blue-200',
+            'libur'       => 'bg-indigo-50 text-indigo-700 border-indigo-200',
+            default       => 'bg-red-50 text-red-700 border-red-200',
+        };
+    }
 }
-function statusDot($status) {
-    return match($status) {
-        'tepat waktu' => 'bg-emerald-500',
-        'awal'        => 'bg-indigo-500',
-        'terlambat'   => 'bg-amber-500',
-        'sakit/izin'  => 'bg-blue-500',
-        'libur'       => 'bg-indigo-500',
-        default       => 'bg-red-500',
-    };
+if (!function_exists('statusDot')) {
+    function statusDot($status) {
+        return match($status) {
+            'tepat waktu' => 'bg-emerald-500',
+            'awal'        => 'bg-indigo-500',
+            'terlambat'   => 'bg-amber-500',
+            'sakit/izin'  => 'bg-blue-500',
+            'libur'       => 'bg-indigo-500',
+            default       => 'bg-red-500',
+        };
+    }
 }
-function statusLabel($status) {
-    return match($status) {
-        'tepat waktu' => 'Tepat Waktu',
-        'awal'        => 'Masuk Awal',
-        'terlambat'   => 'Terlambat',
-        'sakit/izin'  => 'Sakit / Izin',
-        'libur'       => 'Libur',
-        default       => 'Alpa',
-    };
+if (!function_exists('statusLabel')) {
+    function statusLabel($status) {
+        return match($status) {
+            'tepat waktu' => 'Tepat Waktu',
+            'awal'        => 'Masuk Awal',
+            'terlambat'   => 'Terlambat',
+            'sakit/izin'  => 'Sakit / Izin',
+            'libur'       => 'Libur',
+            default       => 'Alpa',
+        };
+    }
 }
 
 // Clock-Out status helpers
-function clockOutStatusBadge($status) {
-    return match($status) {
-        'pulang lambat' => 'bg-amber-50 text-amber-700 border-amber-200',
-        'pulang cepat'  => 'bg-red-50 text-red-700 border-red-200',
-        'tepat waktu', 'wajar', 'normal' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-        'tidak presensi pulang' => 'bg-rose-50 text-rose-700 border-rose-200',
-        default         => 'bg-surface-container-low text-on-surface-variant/40 border-outline-variant/10',
-    };
+if (!function_exists('clockOutStatusBadge')) {
+    function clockOutStatusBadge($status) {
+        return match($status) {
+            'pulang lambat' => 'bg-amber-50 text-amber-700 border-amber-200',
+            'pulang cepat'  => 'bg-red-50 text-red-700 border-red-200',
+            'tepat waktu', 'wajar', 'normal' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            'tidak presensi pulang' => 'bg-rose-50 text-rose-700 border-rose-200',
+            default         => 'bg-surface-container-low text-on-surface-variant/40 border-outline-variant/10',
+        };
+    }
 }
-function clockOutStatusDot($status) {
-    return match($status) {
-        'pulang lambat' => 'bg-amber-500',
-        'pulang cepat'  => 'bg-red-500',
-        'tepat waktu', 'wajar', 'normal' => 'bg-emerald-500',
-        'tidak presensi pulang' => 'bg-rose-500',
-        default         => 'bg-on-surface-variant/20',
-    };
+if (!function_exists('clockOutStatusDot')) {
+    function clockOutStatusDot($status) {
+        return match($status) {
+            'pulang lambat' => 'bg-amber-500',
+            'pulang cepat'  => 'bg-red-500',
+            'tepat waktu', 'wajar', 'normal' => 'bg-emerald-500',
+            'tidak presensi pulang' => 'bg-rose-500',
+            default         => 'bg-on-surface-variant/20',
+        };
+    }
 }
-function clockOutStatusLabel($status) {
-    return match($status) {
-        'pulang lambat' => 'Pulang Lambat',
-        'pulang cepat'  => 'Pulang Cepat',
-        'tepat waktu', 'wajar', 'normal' => 'Tepat Waktu',
-        'tidak presensi pulang' => 'Tidak Presensi Pulang',
-        default         => '—',
-    };
+if (!function_exists('clockOutStatusLabel')) {
+    function clockOutStatusLabel($status) {
+        return match($status) {
+            'pulang lambat' => 'Pulang Lambat',
+            'pulang cepat'  => 'Pulang Cepat',
+            'tepat waktu', 'wajar', 'normal' => 'Tepat Waktu',
+            'tidak presensi pulang' => 'Tidak Presensi Pulang',
+            default         => '—',
+        };
+    }
 }
 ?>
 
 <style>
 /* ── Attendance Page Premium Styles ── */
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
-
 .att-digital-clock {
-    font-family: 'Outfit', 'Manrope', monospace;
+    font-family: 'Ubuntu', monospace;
     letter-spacing: 0.05em;
     background: linear-gradient(135deg, #000666 0%, #1a237e 50%, #0d47a1 100%);
     -webkit-background-clip: text;
@@ -224,7 +234,7 @@ function clockOutStatusLabel($status) {
     background: rgba(0,6,102,0.02);
 }
 .att-location-tag {
-    font-family: 'Outfit', monospace;
+    font-family: 'Ubuntu', monospace;
     font-size: 10px;
 }
 /* Spinner */
@@ -281,7 +291,7 @@ function clockOutStatusLabel($status) {
             <!-- Left: Clock Display -->
             <div class="flex-1">
                 <p class="text-white/60 text-xs font-semibold uppercase tracking-widest mb-2">Waktu Saat Ini</p>
-                <div id="attLiveClock" class="text-6xl md:text-7xl font-black att-digital-clock" style="-webkit-text-fill-color: white; color: white; font-family: 'Outfit', monospace; letter-spacing: 0.05em;">
+                <div id="attLiveClock" class="text-6xl md:text-7xl font-black att-digital-clock" style="-webkit-text-fill-color: white; color: white; font-family: 'Ubuntu', monospace; letter-spacing: 0.05em;">
                     00:00:00
                 </div>
                 <div class="mt-3 flex flex-wrap items-center gap-3">

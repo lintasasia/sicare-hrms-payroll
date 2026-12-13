@@ -346,7 +346,8 @@ foreach ($requisitions as $r) {
     }
 
     function viewReqDetail(req) {
-        document.getElementById('detailReqTitle').innerText = 'Detail FPTK: ' + req.req_number;
+        const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
+        document.getElementById('detailReqTitle').innerText = 'Detail FPTK: ' + (req.req_number || '');
         const content = document.getElementById('detailReqContent');
         
         let statusBadge = `<span class="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">Menunggu Approval C-Level</span>`;
@@ -358,22 +359,22 @@ foreach ($requisitions as $r) {
             <div class="space-y-3">
                 <div class="flex justify-between items-start">
                     <div>
-                        <h4 class="text-sm font-extrabold text-primary">${req.title}</h4>
-                        <p class="text-on-surface-variant">${req.dept_name || 'Departemen'} | ${req.headcount} Orang | ${req.employment_type}</p>
+                        <h4 class="text-sm font-extrabold text-primary">${esc(req.title)}</h4>
+                        <p class="text-on-surface-variant">${esc(req.dept_name || 'Departemen')} | ${esc(req.headcount)} Orang | ${esc(req.employment_type)}</p>
                     </div>
                     ${statusBadge}
                 </div>
                 <div class="bg-surface-container-low p-3 rounded-xl space-y-1">
                     <span class="font-bold text-[10px] text-on-surface-variant uppercase">Alasan Kebutuhan</span>
-                    <p class="text-on-surface leading-relaxed">${req.reason || '-'}</p>
+                    <p class="text-on-surface leading-relaxed">${esc(req.reason || '-')}</p>
                 </div>
                 <div class="space-y-1">
                     <span class="font-bold text-[10px] text-on-surface-variant uppercase">Deskripsi Pekerjaan</span>
-                    <p class="text-on-surface leading-relaxed whitespace-pre-wrap">${req.job_description || '-'}</p>
+                    <p class="text-on-surface leading-relaxed whitespace-pre-wrap">${esc(req.job_description || '-')}</p>
                 </div>
                 <div class="space-y-1">
                     <span class="font-bold text-[10px] text-on-surface-variant uppercase">Persyaratan</span>
-                    <p class="text-on-surface leading-relaxed whitespace-pre-wrap">${req.requirements || '-'}</p>
+                    <p class="text-on-surface leading-relaxed whitespace-pre-wrap">${esc(req.requirements || '-')}</p>
                 </div>
             </div>
         `;

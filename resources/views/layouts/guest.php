@@ -110,6 +110,7 @@ if (!empty($resolvedGuestPage)) {
               "outline": "#767683"
             },
             fontFamily: {
+              "sans": ["Ubuntu", "sans-serif"],
               "headline": ["Ubuntu", "sans-serif"],
               "body": ["Ubuntu", "sans-serif"],
               "label": ["Ubuntu", "sans-serif"]
@@ -201,8 +202,8 @@ if (!empty($resolvedGuestPage)) {
       .is-scrolling {
           scrollbar-color: rgba(0, 6, 102, 0.15) transparent;
       }
-      body { font-family: 'Ubuntu', sans-serif; }
-      h1, h2, h3 { font-family: 'Ubuntu', sans-serif; }
+      body, button, input, select, textarea, h1, h2, h3, h4, h5, h6, p, span, a, label { font-family: 'Ubuntu', sans-serif; }
+      .material-symbols-outlined { font-family: 'Material Symbols Outlined' !important; }
     </style>
 </head>
 <body class="bg-surface font-body text-on-surface antialiased flex flex-col min-h-screen">

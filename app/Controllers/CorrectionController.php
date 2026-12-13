@@ -11,8 +11,8 @@ class CorrectionController {
     private $db;
     private $uploadDir;
 
-    public function __construct(PDO $db) {
-        $this->db = $db;
+    public function __construct(?\PDO $db = null) {
+        $this->db = $db ?? \App\Config\Database::getInstance()->getConnection();
         $this->uploadDir = __DIR__ . '/../../storage/secured_storage/';
         if (!file_exists($this->uploadDir)) {
             mkdir($this->uploadDir, 0755, true);
@@ -99,7 +99,12 @@ class CorrectionController {
         }
 
         // 3. Save file securely (privat storage)
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
+        $extMap = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'application/pdf' => 'pdf',
+        ];
+        $ext = $extMap[$mimeType];
         $safeFilename = bin2hex(random_bytes(16)) . '.' . $ext;
         $destination = $this->uploadDir . $safeFilename;
 
@@ -183,17 +188,27 @@ class CorrectionController {
         }
 
         try {
-            // Fetch request details
-            $stmt = $this->db->prepare("SELECT * FROM employee_data_correction_requests WHERE id = :id");
+            // Begin Transaction & lock row
+            $this->db->beginTransaction();
+
+            $stmt = $this->db->prepare("SELECT * FROM employee_data_correction_requests WHERE id = :id FOR UPDATE");
             $stmt->execute(['id' => $requestId]);
             $request = $stmt->fetch();
 
             if (!$request) {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan tidak ditemukan.']);
                 return;
             }
 
+            if (!$isSuperAdmin && $request['user_id'] === $_SESSION['user_id']) {
+                $this->db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak dapat menyetujui pengajuan koreksi data milik diri sendiri.']);
+                return;
+            }
+
             if ($request['status'] !== 'pending') {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan ini sudah diproses sebelumnya.']);
                 return;
             }
@@ -207,12 +222,10 @@ class CorrectionController {
             ];
 
             if (!in_array($field, $allowedFields)) {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Kolom data pengajuan tidak valid.']);
                 return;
             }
-
-            // Begin Transaction - Atomic Database updates
-            $this->db->beginTransaction();
 
             // 1. Update user locked field
             $updateUser = $this->db->prepare("UPDATE users SET $field = :new_value WHERE id = :user_id");
@@ -242,7 +255,7 @@ class CorrectionController {
             }
 
             // 2. Set status of request to approved
-            $updateRequest = $this->db->prepare("UPDATE employee_data_correction_requests SET status = 'approved' WHERE id = :id");
+            $updateRequest = $this->db->prepare("UPDATE employee_data_correction_requests SET status = 'approved' WHERE id = :id AND status = 'pending'");
             $updateRequest->execute(['id' => $requestId]);
 
             // Commit transaction
@@ -251,7 +264,9 @@ class CorrectionController {
             echo json_encode(['success' => true, 'message' => 'Koreksi data disetujui dan berhasil diperbarui secara permanen di database.']);
 
         } catch (Exception $e) {
-            $this->db->rollBack();
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             echo json_encode(['success' => false, 'message' => 'Gagal memproses persetujuan: ' . $e->getMessage()]);
         }
     }
@@ -293,27 +308,33 @@ class CorrectionController {
         }
 
         try {
-            $stmt = $this->db->prepare("SELECT * FROM employee_data_correction_requests WHERE id = :id");
+            $this->db->beginTransaction();
+            $stmt = $this->db->prepare("SELECT * FROM employee_data_correction_requests WHERE id = :id FOR UPDATE");
             $stmt->execute(['id' => $requestId]);
             $request = $stmt->fetch();
 
             if (!$request) {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan tidak ditemukan.']);
                 return;
             }
 
+            if (!$isSuperAdmin && $request['user_id'] === $_SESSION['user_id']) {
+                $this->db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak dapat memproses pengajuan koreksi data milik diri sendiri.']);
+                return;
+            }
+
             if ($request['status'] !== 'pending') {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan ini sudah diproses sebelumnya.']);
                 return;
             }
 
-            // Begin Transaction - Atomic rejection update
-            $this->db->beginTransaction();
-
             $stmt = $this->db->prepare("
                 UPDATE employee_data_correction_requests 
                 SET status = 'rejected', rejection_reason = :rejection_reason 
-                WHERE id = :id
+                WHERE id = :id AND status = 'pending'
             ");
             $stmt->execute([
                 'rejection_reason' => $rejectionReason,
@@ -325,7 +346,9 @@ class CorrectionController {
             echo json_encode(['success' => true, 'message' => 'Pengajuan koreksi data ditolak. Penjelasan penolakan dikirim ke karyawan.']);
 
         } catch (Exception $e) {
-            $this->db->rollBack();
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             echo json_encode(['success' => false, 'message' => 'Gagal memproses penolakan: ' . $e->getMessage()]);
         }
     }
@@ -457,10 +480,9 @@ class CorrectionController {
         $role = $_SESSION['role'] ?? '';
         $origRole = $_SESSION['original_role'] ?? '';
         $isSuperAdmin = ($role === 'superadmin' || $origRole === 'superadmin');
-        if (!$isSuperAdmin && !in_array($role, ['hr_ops', 'admin']) && $_SESSION['user_id'] !== $ownerId) {
-            // Fallback check: if the requested file doesn't have an owner in the table (could be static/dummy),
-            // let employee see it for illustration, but restrict strict files
-            if ($ownerId !== false) {
+        if (!$isSuperAdmin && !in_array($role, ['hr_ops', 'admin']) && ($ownerId === false || $_SESSION['user_id'] !== $ownerId)) {
+            $isDummyFallback = (strpos($filePath, DIRECTORY_SEPARATOR . 'public' . DIRECTORY_SEPARATOR . 'dummy' . DIRECTORY_SEPARATOR) !== false);
+            if (!$isDummyFallback) {
                 header('HTTP/1.1 403 Forbidden');
                 $content = renderView('pages/errors/403');
                 $page = 'error_403';

@@ -26,7 +26,7 @@ $cfg = array_merge([
     'work_min_start_time'      => '06:00',
     'work_min_start_time_enabled' => 'true',
     'work_min_end_time'        => '15:00',
-    'work_min_end_time_enabled'   => 'false',
+    'work_min_end_time_enabled'   => 'true',
     'work_end_time'            => '17:00',
     'grace_period_min'         => '10',
     'office_wifi_prefix'       => '192.168.10.',
@@ -77,7 +77,7 @@ $allDays = ['Mon' => 'Senin', 'Tue' => 'Selasa', 'Wed' => 'Rabu', 'Thu' => 'Kami
     margin-bottom: 1rem;
 }
 .calendar-month-year {
-    font-family: 'Outfit', sans-serif;
+    font-family: 'Ubuntu', sans-serif;
     font-size: 0.95rem;
     font-weight: 800;
     color: #000666;
@@ -175,7 +175,7 @@ $allDays = ['Mon' => 'Senin', 'Tue' => 'Selasa', 'Wed' => 'Rabu', 'Thu' => 'Kami
     transform: translateY(-1px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
 }
-.settings-section-title { font-family:'Manrope',sans-serif; font-weight:800; font-size:.875rem; color:#000666; letter-spacing:.02em; }
+.settings-section-title { font-family:'Ubuntu',sans-serif; font-weight:800; font-size:.875rem; color:#000666; letter-spacing:.02em; }
 .settings-input {
     width:100%; padding:.6rem .9rem; font-size:.8rem; font-weight:600; color:#1a1c2d;
     background:#f8f9fa; border:1.5px solid #dde0f0; border-radius:.75rem;
@@ -941,6 +941,76 @@ $allDays = ['Mon' => 'Senin', 'Tue' => 'Selasa', 'Wed' => 'Rabu', 'Thu' => 'Kami
                         </div>
                     </div>
                 </div>
+
+                <?php if (in_array($_SESSION['role'] ?? '', ['superadmin', 'admin'], true)): ?>
+                <!-- === KEAMANAN PENDAFTARAN PUBLIK, SMTP & TURNSTILE === -->
+                <div class="settings-card p-5 space-y-4">
+                    <div class="flex items-center gap-2 border-b border-outline-variant/15 pb-3">
+                        <span class="material-symbols-outlined text-primary text-lg">security</span>
+                        <h3 class="text-xs font-bold text-on-surface uppercase tracking-wider">Keamanan Pendaftaran Publik &amp; SMTP</h3>
+                    </div>
+
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block font-bold text-on-surface-variant mb-1">Pendaftaran Kandidat Publik (/signup)</label>
+                            <select name="allow_public_registration" class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface font-semibold">
+                                <option value="1" <?= (($cfg['allow_public_registration'] ?? '1') !== '0') ? 'selected' : '' ?>>Dibuka (Public Open)</option>
+                                <option value="0" <?= (($cfg['allow_public_registration'] ?? '1') === '0') ? 'selected' : '' ?>>Ditutup (Closed Organization)</option>
+                            </select>
+                        </div>
+
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block font-bold text-on-surface-variant mb-1">Wajib Verifikasi Email</label>
+                                <select name="require_email_verification" class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface font-semibold">
+                                    <option value="1" <?= (($cfg['require_email_verification'] ?? '1') === '1') ? 'selected' : '' ?>>Wajib (Aktif)</option>
+                                    <option value="0" <?= (($cfg['require_email_verification'] ?? '1') === '0') ? 'selected' : '' ?>>Nonaktif</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block font-bold text-on-surface-variant mb-1">Auto-Purge (Jam)</label>
+                                <input type="number" name="unverified_purge_hours" min="1" max="720" value="<?= htmlspecialchars((string)($cfg['unverified_purge_hours'] ?? '24'), ENT_QUOTES, 'UTF-8') ?>" class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface font-semibold" />
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-t border-outline-variant/10 space-y-2">
+                            <p class="text-[11px] font-bold text-primary uppercase">Konfigurasi SMTP Pengiriman Email</p>
+                            <div class="grid grid-cols-3 gap-2">
+                                <input type="text" name="smtp_host" placeholder="smtp.gmail.com" value="<?= htmlspecialchars((string)($cfg['smtp_host'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" class="col-span-2 px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface" />
+                                <input type="number" name="smtp_port" placeholder="587" value="<?= htmlspecialchars((string)($cfg['smtp_port'] ?? '587'), ENT_QUOTES, 'UTF-8') ?>" class="px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface" />
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <select name="smtp_encryption" class="px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface">
+                                    <option value="tls" <?= (($cfg['smtp_encryption'] ?? 'tls') === 'tls') ? 'selected' : '' ?>>STARTTLS (587)</option>
+                                    <option value="ssl" <?= (($cfg['smtp_encryption'] ?? 'tls') === 'ssl') ? 'selected' : '' ?>>SSL (465)</option>
+                                    <option value="none" <?= (($cfg['smtp_encryption'] ?? 'tls') === 'none') ? 'selected' : '' ?>>None</option>
+                                </select>
+                                <input type="text" name="smtp_username" placeholder="SMTP Username" value="<?= htmlspecialchars((string)($cfg['smtp_username'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" class="px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface" />
+                            </div>
+                            <input type="password" name="smtp_password" placeholder="SMTP Password" value="<?= !empty($cfg['smtp_password']) ? '********' : '' ?>" class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface" />
+                            <div class="grid grid-cols-2 gap-2">
+                                <input type="email" name="smtp_from_address" placeholder="no-reply@domain.com" value="<?= htmlspecialchars((string)($cfg['smtp_from_address'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" class="px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface" />
+                                <input type="text" name="smtp_from_name" placeholder="Nama Pengirim" value="<?= htmlspecialchars((string)($cfg['smtp_from_name'] ?? 'siCare HRMS'), ENT_QUOTES, 'UTF-8') ?>" class="px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface" />
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-t border-outline-variant/10 space-y-2">
+                            <p class="text-[11px] font-bold text-primary uppercase">Cloudflare Turnstile (Anti-Bot)</p>
+                            <input type="text" name="turnstile_site_key" placeholder="Turnstile Site Key (opsional)" value="<?= htmlspecialchars((string)($cfg['turnstile_site_key'] ?? ''), ENT_QUOTES, 'UTF-8') ?>" class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface font-mono text-[11px]" />
+                            <input type="password" name="turnstile_secret_key" placeholder="Turnstile Secret Key" value="<?= !empty($cfg['turnstile_secret_key']) ? '********' : '' ?>" class="w-full px-3 py-2 border border-outline-variant/30 rounded-lg bg-surface font-mono text-[11px]" />
+                        </div>
+
+                        <div class="pt-2 border-t border-outline-variant/10 flex flex-col gap-2">
+                            <button type="button" onclick="purgeUnverifiedCandidates(false)" class="w-full py-2 px-3 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-bold text-[11px] transition-colors cursor-pointer">
+                                Bersihkan Kandidat Belum Aktivasi (&gt;<?= (int)($cfg['unverified_purge_hours'] ?? 24) ?>j)
+                            </button>
+                            <button type="button" onclick="purgeUnverifiedCandidates(true)" class="w-full py-2 px-3 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-[11px] transition-colors cursor-pointer">
+                                Hapus Semua Kandidat Belum Verifikasi Sekarang
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
 
                 <!-- Save Button -->
                 <button type="submit" class="save-btn w-full justify-center" id="saveBtn">
@@ -2440,6 +2510,35 @@ window.deleteHoliday = deleteHoliday;
 window.editHoliday = editHoliday;
 window.updateSchedulePreview = updateSchedulePreview;
 window.saveSettings = saveSettings;
+
+window.purgeUnverifiedCandidates = function(purgeAll) {
+    const label = purgeAll
+        ? 'Semua akun kandidat yang belum mengaktivasi emailnya akan dihapus permanen.'
+        : 'Akun kandidat belum verifikasi yang melewati batas jam auto-purge akan dihapus permanen.';
+    Swal.fire({
+        title: 'Bersihkan Akun Spam / Belum Aktivasi?',
+        text: label,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#ba1a1a',
+        confirmButtonText: 'Ya, Bersihkan'
+    }).then(r => {
+        if (!r.isConfirmed) return;
+        const fd = new FormData();
+        fd.set('csrf_token', '<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>');
+        fd.set('purge_all', purgeAll ? '1' : '0');
+        fetch('/superadmin/users/purge-unverified', { method: 'POST', body: fd })
+            .then(res => res.json())
+            .then(res => {
+                if (res.success) {
+                    Swal.fire('Berhasil', res.message, 'success');
+                } else {
+                    Swal.fire('Gagal', res.message || 'Gagal membersihkan.', 'error');
+                }
+            })
+            .catch(() => Swal.fire('Error', 'Gagal menghubungi server.', 'error'));
+    });
+};
 window.toggleLogoFields = toggleLogoFields;
 window.previewLogoFile = previewLogoFile;
 window.prevCalendarMonth = prevCalendarMonth;

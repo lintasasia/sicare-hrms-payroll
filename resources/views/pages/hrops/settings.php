@@ -14,7 +14,7 @@ $cfg = array_merge([
     'work_min_start_time'=> '06:00',
     'work_min_start_time_enabled' => 'true',
     'work_min_end_time'  => '15:00',
-    'work_min_end_time_enabled' => 'false',
+    'work_min_end_time_enabled' => 'true',
     'work_end_time'      => '17:00',
     'grace_period_min'   => '10',
     'office_wifi_prefix' => '192.168.10.',
@@ -46,7 +46,7 @@ $allDays = ['Mon' => 'Senin', 'Tue' => 'Selasa', 'Wed' => 'Rabu', 'Thu' => 'Kami
     margin-bottom: 1rem;
 }
 .calendar-month-year {
-    font-family: 'Outfit', sans-serif;
+    font-family: 'Ubuntu', sans-serif;
     font-size: 0.95rem;
     font-weight: 800;
     color: #000666;

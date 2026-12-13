@@ -80,14 +80,32 @@ $myOffers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
                             <span class="text-xl font-extrabold text-primary block mt-1">Rp <?= number_format($o['offered_salary'], 0, ',', '.') ?> <span class="text-xs font-medium text-gray-500">/ Bulan (Gross)</span></span>
                         </div>
 
-                        <div class="pt-2 flex items-center justify-between gap-4">
+                        <div class="pt-2 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                             <div class="space-y-1">
-                                <span class="text-[10px] text-neutral-400 block font-bold uppercase tracking-wider">Berkas Penawaran Kerja:</span>
-                                <p class="text-[11px] text-gray-600 font-medium font-sans">Unduh draf kontrak & offering letter resmi di bawah ini.</p>
+                                <span class="text-[10px] text-neutral-400 block font-bold uppercase tracking-wider">Berkas Resmi (MOU & Kontrak):</span>
+                                <p class="text-[11px] text-gray-600 font-medium font-sans">Baca dan unduh dokumen resmi PT. LINTAS ASIA TEKNOLOGI di bawah ini.</p>
                             </div>
-                            <a href="<?= htmlspecialchars($o['offering_letter_path']) ?>" target="_blank" class="inline-flex items-center gap-1.5 text-xs bg-red-50 hover:bg-red-100 text-red-700 font-bold px-3.5 py-2 rounded-xl border border-red-100 transition-all shrink-0">
-                                <span class="material-symbols-outlined text-base">picture_as_pdf</span> Unduh PDF Kontrak
-                            </a>
+                            <div class="flex items-center gap-2 shrink-0 flex-wrap">
+                                <?php
+                                    $mouPath = '/uploads/templates/mou_template.pdf';
+                                    if (!empty($o['offering_letter_path'])) {
+                                        $candMou = str_replace('contract_', 'mou_', $o['offering_letter_path']);
+                                        if (file_exists(dirname(dirname(dirname(dirname(__DIR__)))) . '/public' . $candMou)) {
+                                            $mouPath = $candMou;
+                                        }
+                                    }
+                                    $contractPath = $o['offering_letter_path'];
+                                ?>
+                                <button type="button" onclick="openDocViewerModal('<?= htmlspecialchars($contractPath) ?>', '<?= htmlspecialchars($mouPath) ?>', '<?= htmlspecialchars($o['job_title']) ?>')" class="inline-flex items-center gap-1.5 text-xs bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold px-3 py-2 rounded-xl border border-blue-200 transition-all cursor-pointer">
+                                    <span class="material-symbols-outlined text-base">visibility</span> Pratinjau / Baca Dokumen
+                                </button>
+                                <a href="<?= htmlspecialchars($mouPath) ?>" target="_blank" class="inline-flex items-center gap-1.5 text-xs bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold px-3 py-2 rounded-xl border border-indigo-200 transition-all">
+                                    <span class="material-symbols-outlined text-base">description</span> Unduh PDF MOU
+                                </a>
+                                <a href="<?= htmlspecialchars($contractPath) ?>" target="_blank" class="inline-flex items-center gap-1.5 text-xs bg-red-50 hover:bg-red-100 text-red-700 font-bold px-3 py-2 rounded-xl border border-red-200 transition-all">
+                                    <span class="material-symbols-outlined text-base">picture_as_pdf</span> Unduh PDF Kontrak
+                                </a>
+                            </div>
                         </div>
 
                         <?php if ($o['status'] === 'signed' && !empty($o['signed_at'])): ?>
@@ -121,8 +139,8 @@ $myOffers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
                             <button type="button" onclick="respondOffer('<?= htmlspecialchars($o['id']) ?>', 'reject')" class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-[11px] font-bold transition-all cursor-pointer">
                                 Tolak Penawaran
                             </button>
-                            <button type="button" onclick="openSignatureModal('<?= htmlspecialchars($o['id']) ?>')" class="px-4 py-2 bg-[#000666] hover:bg-[#0c145e] text-white rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1">
-                                <span class="material-symbols-outlined text-sm">draw</span> Tanda Tangani Kontrak
+                            <button type="button" onclick="openSignatureModal('<?= htmlspecialchars($o['id']) ?>', '<?= htmlspecialchars($contractPath) ?>', '<?= htmlspecialchars($mouPath) ?>')" class="px-4 py-2 bg-[#000666] hover:bg-[#0c145e] text-white rounded-xl text-[11px] font-bold transition-all cursor-pointer shadow-xs flex items-center gap-1">
+                                <span class="material-symbols-outlined text-sm">draw</span> Baca & Tanda Tangani Kontrak
                             </button>
                         </div>
                     <?php endif; ?>
@@ -132,27 +150,105 @@ $myOffers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
     </div>
 </div>
 
-<!-- Modal Signature Pad -->
-<div id="signatureModal" class="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center hidden opacity-0 pointer-events-none transition-all duration-300">
-    <div class="bg-white border border-outline-variant/20 rounded-2xl w-full max-w-md mx-4 shadow-2xl overflow-hidden transform scale-95 transition-all duration-300 flex flex-col max-h-[90vh]" id="signatureModalContainer">
+<!-- Modal Pratinjau & Pembaca Dokumen (MOU & Kontrak) -->
+<div id="docViewerModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden opacity-0 pointer-events-none transition-all duration-300">
+    <div class="bg-white border border-outline-variant/20 rounded-2xl w-full max-w-4xl mx-4 shadow-2xl overflow-hidden transform scale-95 transition-all duration-300 flex flex-col h-[90vh]" id="docViewerModalContainer">
         <!-- Modal Header -->
         <div class="px-6 py-4 bg-surface border-b border-outline-variant/15 flex items-center justify-between">
-            <h3 class="text-sm font-extrabold text-[#000666] font-headline flex items-center gap-2">
-                <span class="material-symbols-outlined text-primary">draw</span> Bubuhkan Tanda Tangan Digital
-            </h3>
+            <div class="space-y-0.5">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary text-xl">menu_book</span>
+                    <h3 class="text-sm font-extrabold text-[#000666] font-headline" id="docViewerTitle">Pratinjau Dokumen Legal</h3>
+                    <span class="text-[9px] font-bold px-2 py-0.5 bg-blue-50 text-blue-700 rounded border border-blue-200">PT. LINTAS ASIA TEKNOLOGI</span>
+                </div>
+                <p class="text-[10px] text-gray-500 font-medium">Suronatan 3 Magersari Kota Mojokerto, Jawa Timur</p>
+            </div>
+            <button type="button" onclick="closeDocViewerModal()" class="p-1.5 rounded-full text-gray-500 hover:bg-gray-100 transition-all cursor-pointer">
+                <span class="material-symbols-outlined text-sm font-bold">close</span>
+            </button>
+        </div>
+
+        <!-- Document Switcher Bar -->
+        <div class="px-6 py-2.5 bg-gray-50 border-b border-outline-variant/15 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <button type="button" id="tabDocContract" onclick="switchViewerDoc('contract')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#000666] text-white flex items-center gap-1.5 shadow-2xs">
+                    <span class="material-symbols-outlined text-sm">picture_as_pdf</span> Perjanjian Kontrak Kerja (LAT)
+                </button>
+                <button type="button" id="tabDocMou" onclick="switchViewerDoc('mou')" class="px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-1.5">
+                    <span class="material-symbols-outlined text-sm">description</span> MOU Penawaran Kerja (LAT)
+                </button>
+            </div>
+            <div class="flex items-center gap-2">
+                <a href="#" id="docViewerExternal" target="_blank" class="inline-flex items-center gap-1 px-3 py-1.5 bg-white hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl text-xs font-bold transition-all">
+                    <span class="material-symbols-outlined text-sm">open_in_new</span> Tab Baru
+                </a>
+                <a href="#" id="docViewerDownload" download class="inline-flex items-center gap-1 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all">
+                    <span class="material-symbols-outlined text-sm">download</span> Unduh
+                </a>
+            </div>
+        </div>
+
+        <!-- Embedded Iframe Reader -->
+        <div class="flex-1 bg-slate-900 w-full relative">
+            <iframe id="docViewerIframe" src="about:blank" class="w-full h-full border-none block" title="Pembaca Dokumen Legal"></iframe>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Signature Pad & Final Contract Review -->
+<div id="signatureModal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center hidden opacity-0 pointer-events-none transition-all duration-300">
+    <div class="bg-white border border-outline-variant/20 rounded-2xl w-full max-w-3xl mx-4 shadow-2xl overflow-hidden transform scale-95 transition-all duration-300 flex flex-col max-h-[92vh]" id="signatureModalContainer">
+        <!-- Modal Header -->
+        <div class="px-6 py-4 bg-surface border-b border-outline-variant/15 flex items-center justify-between">
+            <div class="space-y-0.5">
+                <h3 class="text-sm font-extrabold text-[#000666] font-headline flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary">draw</span> Tinjau & Tandatangani Kontrak Kerja Digital
+                </h3>
+                <p class="text-[10px] text-gray-500 font-medium">PT. LINTAS ASIA TEKNOLOGI (LINTAS ASIA GROUP) • Mojokerto</p>
+            </div>
             <button type="button" onclick="closeSignatureModal()" class="p-1.5 rounded-full text-gray-500 hover:bg-gray-100 transition-all cursor-pointer">
                 <span class="material-symbols-outlined text-sm font-bold">close</span>
             </button>
         </div>
         
         <!-- Modal Form Body -->
-        <div class="p-6 space-y-4 text-xs font-semibold text-on-surface">
+        <div class="p-6 space-y-4 text-xs font-semibold text-on-surface overflow-y-auto">
+            <!-- Document Quick Preview Section -->
+            <div class="bg-blue-50/60 border border-blue-200/80 rounded-xl p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-[10px] text-blue-900 font-bold uppercase tracking-wider flex items-center gap-1">
+                        <span class="material-symbols-outlined text-sm text-blue-700">visibility</span> Fase Membaca Dokumen:
+                    </span>
+                    <div class="flex items-center gap-1.5">
+                        <button type="button" onclick="switchSigDoc('contract')" id="sigTabContract" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#000666] text-white">Kontrak Kerja</button>
+                        <button type="button" onclick="switchSigDoc('mou')" id="sigTabMou" class="px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white text-gray-700 border">MOU Penawaran</button>
+                    </div>
+                </div>
+                <div class="w-full h-48 rounded-lg overflow-hidden border border-blue-200 bg-slate-900">
+                    <iframe id="sigDocIframe" src="about:blank" class="w-full h-full border-none"></iframe>
+                </div>
+                <div class="flex items-center justify-between text-[9px] text-blue-800">
+                    <span>Pastikan Anda telah memeriksa identitas, besaran gaji, dan seluruh klausul.</span>
+                    <a href="#" id="sigDocFullscreenLink" target="_blank" class="font-bold underline text-blue-700 hover:text-blue-900">Buka PDF di Tab Baru</a>
+                </div>
+            </div>
+
+            <!-- Mandatory Legal Agreement Checkbox -->
+            <div class="p-3 bg-amber-50/70 border border-amber-200 rounded-xl">
+                <label class="flex items-start gap-2.5 cursor-pointer select-none">
+                    <input type="checkbox" id="agreementCheckbox" class="mt-0.5 rounded text-primary focus:ring-primary w-4 h-4 cursor-pointer" />
+                    <span class="text-[11px] text-amber-950 font-medium leading-relaxed">
+                        Saya menyatakan telah membaca, memahami, dan menyetujui seluruh syarat, ketentuan, serta kewajiban yang tercantum dalam <strong>Perjanjian Kerja (Kontrak)</strong> dan <strong>MOU PT. LINTAS ASIA TEKNOLOGI</strong>. Tanda tangan di bawah ini sah secara hukum.
+                    </span>
+                </label>
+            </div>
+
             <!-- Canvas E-signature -->
             <div class="space-y-1">
                 <label class="block text-gray-700">Gambarkan Tanda Tangan Anda di Area Canvas <span class="text-red-600">*</span></label>
-                <div class="relative border border-gray-300 rounded-xl bg-gray-50 overflow-hidden h-[180px] cursor-crosshair">
+                <div class="relative border border-gray-300 rounded-xl bg-gray-50 overflow-hidden h-[150px] cursor-crosshair">
                     <canvas id="signatureCanvas" class="w-full h-full block bg-gray-50"></canvas>
-                    <button type="button" onclick="clearSignatureCanvas()" class="absolute right-2.5 top-2.5 bg-white/80 hover:bg-white text-gray-600 hover:text-red-600 font-bold px-2.5 py-1 rounded-lg border text-[10px] transition-all cursor-pointer shadow-xs flex items-center gap-1">
+                    <button type="button" onclick="clearSignatureCanvas()" class="absolute right-2.5 top-2.5 bg-white/90 hover:bg-white text-gray-600 hover:text-red-600 font-bold px-2.5 py-1 rounded-lg border text-[10px] transition-all cursor-pointer shadow-xs flex items-center gap-1">
                         <span class="material-symbols-outlined text-xs">delete</span> Bersihkan
                     </button>
                 </div>
@@ -178,13 +274,72 @@ $myOffers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
 
 <script>
     let activeOfferId = null;
+    let currentContractUrl = null;
+    let currentMouUrl = null;
     let canvas, ctx;
     let isDrawing = false;
     let lastX = 0;
     let lastY = 0;
 
-    function openSignatureModal(offerId) {
+    // Pratinjau Dokumen Reader Modal Handlers
+    function openDocViewerModal(contractUrl, mouUrl, jobTitle) {
+        currentContractUrl = contractUrl;
+        currentMouUrl = mouUrl;
+        document.getElementById('docViewerTitle').textContent = 'Pratinjau Dokumen: ' + jobTitle;
+        switchViewerDoc('contract');
+
+        const modal = document.getElementById('docViewerModal');
+        const container = document.getElementById('docViewerModalContainer');
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            container.classList.remove('scale-95');
+            container.classList.add('scale-100');
+        }, 10);
+    }
+
+    function closeDocViewerModal() {
+        const modal = document.getElementById('docViewerModal');
+        const container = document.getElementById('docViewerModalContainer');
+        container.classList.remove('scale-100');
+        container.classList.add('scale-95');
+        modal.classList.add('opacity-0', 'pointer-events-none');
+        setTimeout(() => {
+            modal.classList.add('hidden');
+            document.getElementById('docViewerIframe').src = 'about:blank';
+        }, 300);
+    }
+
+    function switchViewerDoc(type) {
+        const iframe = document.getElementById('docViewerIframe');
+        const btnContract = document.getElementById('tabDocContract');
+        const btnMou = document.getElementById('tabDocMou');
+        const ext = document.getElementById('docViewerExternal');
+        const dl = document.getElementById('docViewerDownload');
+
+        const url = (type === 'contract') ? currentContractUrl : currentMouUrl;
+        iframe.src = url + '#toolbar=1&view=FitH';
+        ext.href = url;
+        dl.href = url;
+
+        if (type === 'contract') {
+            btnContract.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#000666] text-white flex items-center gap-1.5 shadow-2xs';
+            btnMou.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-1.5';
+        } else {
+            btnMou.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-[#000666] text-white flex items-center gap-1.5 shadow-2xs';
+            btnContract.className = 'px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all bg-white text-gray-700 hover:bg-gray-100 border border-gray-200 flex items-center gap-1.5';
+        }
+    }
+
+    // Signature Modal Handlers
+    function openSignatureModal(offerId, contractUrl, mouUrl) {
         activeOfferId = offerId;
+        currentContractUrl = contractUrl || '/uploads/templates/contract_template.pdf';
+        currentMouUrl = mouUrl || '/uploads/templates/mou_template.pdf';
+
+        switchSigDoc('contract');
+        document.getElementById('agreementCheckbox').checked = false;
+
         const modal = document.getElementById('signatureModal');
         const container = document.getElementById('signatureModalContainer');
         modal.classList.remove('hidden');
@@ -196,6 +351,25 @@ $myOffers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
         }, 10);
     }
 
+    function switchSigDoc(type) {
+        const iframe = document.getElementById('sigDocIframe');
+        const btnContract = document.getElementById('sigTabContract');
+        const btnMou = document.getElementById('sigTabMou');
+        const fullLink = document.getElementById('sigDocFullscreenLink');
+
+        const url = (type === 'contract') ? currentContractUrl : currentMouUrl;
+        iframe.src = url + '#toolbar=0&view=FitH';
+        fullLink.href = url;
+
+        if (type === 'contract') {
+            btnContract.className = 'px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#000666] text-white';
+            btnMou.className = 'px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white text-gray-700 border';
+        } else {
+            btnMou.className = 'px-2.5 py-1 rounded-lg text-[10px] font-bold bg-[#000666] text-white';
+            btnContract.className = 'px-2.5 py-1 rounded-lg text-[10px] font-bold bg-white text-gray-700 border';
+        }
+    }
+
     function closeSignatureModal() {
         const modal = document.getElementById('signatureModal');
         const container = document.getElementById('signatureModalContainer');
@@ -204,6 +378,7 @@ $myOffers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
         modal.classList.add('opacity-0', 'pointer-events-none');
         setTimeout(() => {
             modal.classList.add('hidden');
+            document.getElementById('sigDocIframe').src = 'about:blank';
         }, 300);
     }
 
@@ -282,6 +457,12 @@ $myOffers = $stmtOffers->fetchAll(PDO::FETCH_ASSOC);
     }
 
     function submitSignature() {
+        const agree = document.getElementById('agreementCheckbox');
+        if (agree && !agree.checked) {
+            Swal.fire('Persetujuan Diperlukan', 'Harap centang persetujuan seluruh syarat dan klausul Kontrak Kerja & MOU PT. LINTAS ASIA TEKNOLOGI.', 'warning');
+            return;
+        }
+
         const nameText = document.getElementById('signatureTextName').value.trim();
         if (nameText === '') {
             Swal.fire('Gagal', 'Nama lengkap verifikasi wajib diisi.', 'warning');

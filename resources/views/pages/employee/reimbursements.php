@@ -24,24 +24,28 @@ foreach ($initialPlafons as $cat => $limit) {
 $globalAvailable = $globalInitial - $totalApproved;
 $globalAvailablePercent = ($globalInitial > 0) ? round(($globalAvailable / $globalInitial) * 100, 1) : 0;
 
-function getCategoryColor($category) {
-    $colors = [
-        'medis' => 'text-teal-700 bg-teal-50 border-teal-200',
-        'transport' => 'text-blue-700 bg-blue-50 border-blue-200',
-        'operasional' => 'text-purple-700 bg-purple-50 border-purple-200',
-        'makan' => 'text-amber-700 bg-amber-50 border-amber-200'
-    ];
-    return $colors[$category] ?? 'text-gray-700 bg-gray-50 border-gray-200';
+if (!function_exists('getCategoryColor')) {
+    function getCategoryColor($category) {
+        $colors = [
+            'medis' => 'text-teal-700 bg-teal-50 border-teal-200',
+            'transport' => 'text-blue-700 bg-blue-50 border-blue-200',
+            'operasional' => 'text-purple-700 bg-purple-50 border-purple-200',
+            'makan' => 'text-amber-700 bg-amber-50 border-amber-200'
+        ];
+        return $colors[$category] ?? 'text-gray-700 bg-gray-50 border-gray-200';
+    }
 }
 
-function getCategoryLabel($category) {
-    $labels = [
-        'medis' => 'Kesehatan & Medis',
-        'transport' => 'Transportasi & Tol',
-        'operasional' => 'Alat Kerja & Operasional',
-        'makan' => 'Makan & Bisnis'
-    ];
-    return $labels[$category] ?? $category;
+if (!function_exists('getCategoryLabel')) {
+    function getCategoryLabel($category) {
+        $labels = [
+            'medis' => 'Kesehatan & Medis',
+            'transport' => 'Transportasi & Tol',
+            'operasional' => 'Alat Kerja & Operasional',
+            'makan' => 'Makan & Bisnis'
+        ];
+        return $labels[$category] ?? $category;
+    }
 }
 ?>
 

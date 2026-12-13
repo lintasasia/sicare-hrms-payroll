@@ -15,9 +15,9 @@ class PayrollController {
     }
 
     /**
-     * Check if user is logged in and has HR Ops, Superadmin, or Admin role.
+     * Check if user is logged in and has HR Ops, Superadmin, Admin (or optionally Executive) role.
      */
-    private function checkAccess() {
+    private function checkAccess(bool $allowExecutive = false) {
         if (session_status() === PHP_SESSION_NONE) {
             session_start();
         }
@@ -28,7 +28,11 @@ class PayrollController {
             exit;
         }
         $role = $_SESSION['role'] ?? '';
-        if (!in_array($role, ['hr_ops', 'superadmin', 'admin'])) {
+        $allowedRoles = ['hr_ops', 'superadmin', 'admin'];
+        if ($allowExecutive) {
+            $allowedRoles[] = 'executive';
+        }
+        if (!in_array($role, $allowedRoles, true)) {
             header('Content-Type: application/json');
             http_response_code(403);
             echo json_encode(['success' => false, 'message' => 'Akses ditolak. Otoritas manajemen diperlukan.']);
@@ -37,17 +41,10 @@ class PayrollController {
     }
 
     /**
-     * Helper to read a global setting.
+     * Helper to read a global setting (cached via ViewHelper).
      */
     private function getSetting(string $key, string $default): string {
-        try {
-            $stmt = $this->db->prepare("SELECT `value` FROM global_settings WHERE `key` = :key LIMIT 1");
-            $stmt->execute(['key' => $key]);
-            $val = $stmt->fetchColumn();
-            return ($val !== false) ? $val : $default;
-        } catch (Exception $e) {
-            return $default;
-        }
+        return (string)\App\Services\ViewHelper::getSetting($key, $default);
     }
 
     /**
@@ -294,7 +291,7 @@ class PayrollController {
      * GET /hrops/payroll/list
      */
     public function list() {
-        $this->checkAccess();
+        $this->checkAccess(true);
         header('Content-Type: application/json');
 
         $monthYear = $_GET['month_year'] ?? date('m-Y');
@@ -314,52 +311,94 @@ class PayrollController {
             $stmt->execute(['month_year' => $monthYear]);
             $payrolls = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-            // Compute dynamic details (like unpaid leaves) on the fly for UI slip preview
-            foreach ($payrolls as &$p) {
-                $workingDays = $this->getWorkingDaysCount($p['month_year']);
-                $unpaidDays = $this->getUnpaidLeaveDays($p['user_id'], $p['month_year']);
-                $alpaDays = $this->getAlpaDays($p['user_id'], $p['month_year']);
-                $lateDays = $this->getLateDays($p['user_id'], $p['month_year']);
-
-                $parts = explode('-', $p['month_year']);
+            if (!empty($payrolls)) {
+                $userIds = array_values(array_unique(array_column($payrolls, 'user_id')));
+                $periodMonthYear = $payrolls[0]['month_year'];
+                $parts = explode('-', $periodMonthYear);
                 $month = intval($parts[0] ?? date('m'));
                 $year = intval($parts[1] ?? date('Y'));
-                $stmtPresent = $this->db->prepare("
-                    SELECT COUNT(*) 
-                    FROM employee_attendance 
-                    WHERE user_id = :user_id 
-                      AND status IN ('tepat waktu', 'awal', 'terlambat')
-                      AND MONTH(attendance_date) = :month 
-                      AND YEAR(attendance_date) = :year
-                ");
-                $stmtPresent->execute([
-                    'user_id' => $p['user_id'],
-                    'month' => $month,
-                    'year' => $year
-                ]);
-                $presentDays = (int)$stmtPresent->fetchColumn();
+                $firstDayOfMonth = sprintf('%04d-%02d-01', $year, $month);
+                $lastDayOfMonth = date('Y-m-t', strtotime($firstDayOfMonth));
 
-                $unpaidDeduction = 0.0;
-                if ($workingDays > 0 && $unpaidDays > 0) {
-                    $unpaidDeduction = ($p['base_salary'] / $workingDays) * $unpaidDays;
-                }
-
-                $alpaDeduction = 0.0;
-                if ($workingDays > 0 && $alpaDays > 0) {
-                    $alpaDeduction = ($p['base_salary'] / $workingDays) * $alpaDays;
-                }
-
+                $workingDays = $this->getWorkingDaysCount($periodMonthYear);
                 $latePenalty = (float)$this->getSetting('payroll_late_deduction', '50000');
-                $lateDeduction = $lateDays * $latePenalty;
 
-                $p['working_days'] = $workingDays;
-                $p['present_days'] = $presentDays;
-                $p['unpaid_leave_days'] = $unpaidDays;
-                $p['unpaid_leave_deduction'] = $unpaidDeduction;
-                $p['alpa_days'] = $alpaDays;
-                $p['alpa_deduction'] = $alpaDeduction;
-                $p['late_days'] = $lateDays;
-                $p['late_deduction'] = $lateDeduction;
+                // Batch Query 1: Attendance aggregates (present, alpa, late) for all listed users
+                $placeholders = implode(',', array_fill(0, count($userIds), '?'));
+                $attMap = [];
+                $stmtAtt = $this->db->prepare("
+                    SELECT user_id,
+                           SUM(CASE WHEN status IN ('tepat waktu', 'awal', 'terlambat') THEN 1 ELSE 0 END) AS present_days,
+                           SUM(CASE WHEN status = 'alpa' THEN 1 ELSE 0 END) AS alpa_days,
+                           SUM(CASE WHEN status = 'terlambat' THEN 1 ELSE 0 END) AS late_days
+                    FROM employee_attendance
+                    WHERE user_id IN ($placeholders)
+                      AND attendance_date BETWEEN ? AND ?
+                    GROUP BY user_id
+                ");
+                $stmtAtt->execute(array_merge($userIds, [$firstDayOfMonth, $lastDayOfMonth]));
+                foreach ($stmtAtt->fetchAll(PDO::FETCH_ASSOC) as $attRow) {
+                    $attMap[$attRow['user_id']] = $attRow;
+                }
+
+                // Batch Query 2: Approved unpaid leaves overlapping this month for all listed users
+                $weeklyHolidays = ['Sat', 'Sun'];
+                $wkVal = $this->getSetting('weekly_holidays', 'Sat,Sun');
+                if (!empty($wkVal)) {
+                    $weeklyHolidays = array_filter(array_map('trim', explode(',', $wkVal)));
+                }
+                $stmtHolidays = $this->db->prepare("
+                    SELECT holiday_date FROM company_holidays WHERE holiday_date BETWEEN ? AND ?
+                ");
+                $stmtHolidays->execute([$firstDayOfMonth, $lastDayOfMonth]);
+                $companyHolidays = $stmtHolidays->fetchAll(PDO::FETCH_COLUMN) ?: [];
+
+                $unpaidMap = [];
+                $stmtLeaves = $this->db->prepare("
+                    SELECT user_id, start_date, end_date
+                    FROM employee_leave_requests
+                    WHERE user_id IN ($placeholders)
+                      AND status = 'approved'
+                      AND LOWER(leave_type) = 'cuti tidak dibayar'
+                      AND start_date <= ?
+                      AND end_date >= ?
+                ");
+                $stmtLeaves->execute(array_merge($userIds, [$lastDayOfMonth, $firstDayOfMonth]));
+                foreach ($stmtLeaves->fetchAll(PDO::FETCH_ASSOC) as $l) {
+                    $uid = $l['user_id'];
+                    $start = max(strtotime($firstDayOfMonth), strtotime($l['start_date']));
+                    $end = min(strtotime($lastDayOfMonth), strtotime($l['end_date']));
+                    for ($curr = $start; $curr <= $end; $curr = strtotime('+1 day', $curr)) {
+                        $currDateStr = date('Y-m-d', $curr);
+                        $dayName = date('D', $curr);
+                        if (!in_array($dayName, $weeklyHolidays, true) && !in_array($currDateStr, $companyHolidays, true)) {
+                            $unpaidMap[$uid] = ($unpaidMap[$uid] ?? 0) + 1;
+                        }
+                    }
+                }
+
+                foreach ($payrolls as &$p) {
+                    $uid = $p['user_id'];
+                    $att = $attMap[$uid] ?? ['present_days' => 0, 'alpa_days' => 0, 'late_days' => 0];
+                    $presentDays = (int)$att['present_days'];
+                    $alpaDays = (int)$att['alpa_days'];
+                    $lateDays = (int)$att['late_days'];
+                    $unpaidDays = (int)($unpaidMap[$uid] ?? 0);
+
+                    $unpaidDeduction = ($workingDays > 0 && $unpaidDays > 0) ? ($p['base_salary'] / $workingDays) * $unpaidDays : 0.0;
+                    $alpaDeduction = ($workingDays > 0 && $alpaDays > 0) ? ($p['base_salary'] / $workingDays) * $alpaDays : 0.0;
+                    $lateDeduction = $lateDays * $latePenalty;
+
+                    $p['working_days'] = $workingDays;
+                    $p['present_days'] = $presentDays;
+                    $p['unpaid_leave_days'] = $unpaidDays;
+                    $p['unpaid_leave_deduction'] = $unpaidDeduction;
+                    $p['alpa_days'] = $alpaDays;
+                    $p['alpa_deduction'] = $alpaDeduction;
+                    $p['late_days'] = $lateDays;
+                    $p['late_deduction'] = $lateDeduction;
+                }
+                unset($p);
             }
 
             echo json_encode(['success' => true, 'data' => $payrolls]);
@@ -374,19 +413,23 @@ class PayrollController {
     public function generate() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $monthYear = $_POST['month_year'] ?? '';
-        if (empty($monthYear)) {
-            echo json_encode(['success' => false, 'message' => 'Bulan dan tahun wajib dipilih.']);
+        if (empty($monthYear) || !preg_match('/^(0[1-9]|1[0-2])-\d{4}$/', $monthYear)) {
+            echo json_encode(['success' => false, 'message' => 'Format bulan dan tahun harus MM-YYYY.']);
             return;
         }
 
         try {
-            // Get all active employees (excluding superadmin, admin, recruiter, executive, candidate)
+            // Get all active employees (excluding deleted, suspended, superadmin, admin, recruiter, executive, candidate)
             $stmtUsers = $this->db->query("
                 SELECT id, base_salary 
                 FROM users 
-                WHERE role = 'employee'
+                WHERE role = 'employee' AND is_deleted = 0 AND is_suspended = 0
             ");
             $employees = $stmtUsers->fetchAll(PDO::FETCH_ASSOC);
 
@@ -541,17 +584,25 @@ class PayrollController {
     public function updateBonus() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
-        $bonus = $_POST['bonus'] ?? '0';
+        $bonusRaw = trim((string)($_POST['bonus'] ?? '0'));
 
         if (empty($payrollId)) {
             echo json_encode(['success' => false, 'message' => 'ID payroll tidak boleh kosong.']);
             return;
         }
 
-        // sanitize bonus input
-        $bonus = (float)str_replace([',', '.'], '', $bonus);
+        // Normalize decimal/thousand separators safely
+        if (preg_match('/^\d+(\.\d+)?$/', $bonusRaw)) {
+            $bonus = (float)$bonusRaw;
+        } else {
+            $bonus = (float)str_replace(',', '.', str_replace('.', '', $bonusRaw));
+        }
         if ($bonus < 0) {
             echo json_encode(['success' => false, 'message' => 'Bonus harus bernilai positif atau nol.']);
             return;
@@ -622,11 +673,22 @@ class PayrollController {
      * POST /hrops/payroll/update-status
      */
     public function updateStatus() {
-        $this->checkAccess();
+        $this->checkAccess(true);
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
+        $role = $_SESSION['role'] ?? '';
         $ids = $_POST['ids'] ?? [];
         $status = $_POST['status'] ?? ''; // Approved or Paid
+
+        if ($role === 'executive' && $status !== 'Approved') {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Eksekutif hanya diizinkan menyetujui draf payroll (Draft -> Approved).']);
+            return;
+        }
 
         if (empty($ids) || !is_array($ids)) {
             $singleId = $_POST['id'] ?? '';
@@ -658,6 +720,9 @@ class PayrollController {
             }
 
             $query .= " WHERE id IN ($placeholders)";
+            if ($role === 'executive') {
+                $query .= " AND status = 'Draft'";
+            }
             $params = array_merge($params, $ids);
 
             $stmt = $this->db->prepare($query);
@@ -682,6 +747,10 @@ class PayrollController {
     public function delete() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
 
@@ -727,17 +796,24 @@ class PayrollController {
     public function updateOvertime() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
-        $overtime = $_POST['overtime'] ?? '0';
+        $overtimeRaw = trim((string)($_POST['overtime'] ?? '0'));
 
         if (empty($payrollId)) {
             echo json_encode(['success' => false, 'message' => 'ID payroll tidak boleh kosong.']);
             return;
         }
 
-        // sanitize overtime input
-        $overtime = (float)str_replace([',', '.'], '', $overtime);
+        if (preg_match('/^\d+(\.\d+)?$/', $overtimeRaw)) {
+            $overtime = (float)$overtimeRaw;
+        } else {
+            $overtime = (float)str_replace(',', '.', str_replace('.', '', $overtimeRaw));
+        }
         if ($overtime < 0) {
             echo json_encode(['success' => false, 'message' => 'Lemburan harus bernilai positif atau nol.']);
             return;
@@ -810,17 +886,24 @@ class PayrollController {
     public function updateOtherDeduction() {
         $this->checkAccess();
         header('Content-Type: application/json');
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         $payrollId = $_POST['id'] ?? '';
-        $otherDeduction = $_POST['other_deduction'] ?? '0';
+        $otherDeductionRaw = trim((string)($_POST['other_deduction'] ?? '0'));
 
         if (empty($payrollId)) {
             echo json_encode(['success' => false, 'message' => 'ID payroll tidak boleh kosong.']);
             return;
         }
 
-        // sanitize other deduction input
-        $otherDeduction = (float)str_replace([',', '.'], '', $otherDeduction);
+        if (preg_match('/^\d+(\.\d+)?$/', $otherDeductionRaw)) {
+            $otherDeduction = (float)$otherDeductionRaw;
+        } else {
+            $otherDeduction = (float)str_replace(',', '.', str_replace('.', '', $otherDeductionRaw));
+        }
         if ($otherDeduction < 0) {
             echo json_encode(['success' => false, 'message' => 'Potongan lainnya harus bernilai positif atau nol.']);
             return;
@@ -893,6 +976,10 @@ class PayrollController {
     public function syncFinance() {
         header('Content-Type: application/json');
         $this->checkAccess();
+        if (!verify_csrf_token()) {
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
 
         try {
             $financeApi = new \App\Services\FinanceApiService();
@@ -909,7 +996,7 @@ class PayrollController {
             $usersStmt = $this->db->query("
                 SELECT id, employee_id, first_name, last_name, role 
                 FROM users 
-                WHERE employee_id IS NOT NULL AND employee_id != ''
+                WHERE employee_id IS NOT NULL AND employee_id != '' AND is_deleted = 0 AND is_suspended = 0
             ");
             $users = $usersStmt->fetchAll(\PDO::FETCH_ASSOC);
 
@@ -1089,11 +1176,12 @@ class PayrollController {
             $stmt = $this->db->prepare("
                 SELECT id, first_name, last_name, employee_id 
                 FROM users 
-                WHERE LOWER(TRIM(CONCAT(first_name, ' ', COALESCE(last_name, '')))) = LOWER(TRIM(:nama))
-                   OR LOWER(TRIM(first_name)) = LOWER(TRIM(:nama))
+                WHERE is_deleted = 0 AND is_suspended = 0
+                  AND (LOWER(TRIM(CONCAT(first_name, ' ', COALESCE(last_name, '')))) = LOWER(TRIM(:nama1))
+                   OR LOWER(TRIM(first_name)) = LOWER(TRIM(:nama2)))
                 LIMIT 1
             ");
-            $stmt->execute(['nama' => $karyawanNama]);
+            $stmt->execute(['nama1' => $karyawanNama, 'nama2' => $karyawanNama]);
             $user = $stmt->fetch(\PDO::FETCH_ASSOC);
         }
 
@@ -1213,7 +1301,9 @@ class PayrollController {
                 'payment_date' => $paymentDate,
             ]);
             $action = 'created';
-            $payrollRecordId = $this->db->query("SELECT id FROM employee_payroll WHERE user_id = '{$user['id']}' AND month_year = '{$monthYear}'")->fetchColumn();
+            $stmtRec = $this->db->prepare("SELECT id FROM employee_payroll WHERE user_id = :uid AND month_year = :my LIMIT 1");
+            $stmtRec->execute(['uid' => $user['id'], 'my' => $monthYear]);
+            $payrollRecordId = $stmtRec->fetchColumn();
         }
 
         echo json_encode([

@@ -17,6 +17,20 @@ if (empty($profilePic)) {
     $profilePic = "https://www.gravatar.com/avatar/{$hash}?d=identicon&s=200";
 }
 
+$userEmailsList = (new \App\Models\User())->getUserEmails($_SESSION['user_id'] ?? '');
+$officeEmail = '';
+$backupEmail = '';
+foreach ($userEmailsList as $ue) {
+    if ($ue['label'] === 'kantor' || str_ends_with($ue['email'], '@lintas.asia')) {
+        $officeEmail = $ue['email'];
+    } elseif ($ue['label'] === 'cadangan' || !str_ends_with($ue['email'], '@lintas.asia')) {
+        $backupEmail = $ue['email'];
+    }
+}
+if (empty($officeEmail)) {
+    $officeEmail = $dbUser['email'] ?? ($sessEmail ?? '');
+}
+
 $employeeId = !empty($dbUser['employee_id']) ? $dbUser['employee_id'] : '-';
 $ktpNik = !empty($dbUser['ktp_nik']) ? $dbUser['ktp_nik'] : '-';
 $namaSesuaiKtp = !empty($dbUser['nama_sesuai_ktp']) ? $dbUser['nama_sesuai_ktp'] : '-';
@@ -306,15 +320,49 @@ $pendingRequests = ViewHelper::getEmployeeCorrectionRequests($_SESSION['user_id'
                 <div class="bg-surface-container-lowest rounded-2xl p-6 border border-outline-variant/15 shadow-[0_12px_24px_rgba(0,6,102,0.01)]">
                     <form id="contactForm" onsubmit="saveContactChanges(event)" class="space-y-5">
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <!-- Email Kantor (@lintas.asia) - Terkunci / Readonly -->
                             <div class="space-y-2">
-                                <label class="text-xs font-bold text-on-surface-variant ml-1">Alamat Email Pribadi</label>
+                                <div class="flex items-center justify-between ml-1">
+                                    <label class="text-xs font-bold text-on-surface-variant flex items-center gap-1.5">
+                                        <span class="material-symbols-outlined text-sm text-primary">domain</span>
+                                        Email Kantor Resmi (Default)
+                                    </label>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+                                        <span class="material-symbols-outlined text-[11px]">lock</span>
+                                        Terkunci
+                                    </span>
+                                </div>
                                 <div class="relative group">
-                                    <input type="email" id="email_pribadi" class="w-full bg-surface-container-low border-none rounded-lg px-4 py-3 focus:bg-surface-container-lowest focus:ring-0 focus:border-b-2 focus:border-primary transition-all font-medium text-xs text-on-surface" placeholder="alex.rivera@email.com" value="<?php echo htmlspecialchars($sessEmail); ?>" required />
+                                    <input type="email" id="email_kantor" class="w-full bg-surface-container-high/60 border border-outline-variant/30 rounded-lg px-4 py-3 font-semibold text-xs text-on-surface/90 cursor-not-allowed select-all" value="<?= htmlspecialchars($officeEmail); ?>" readonly disabled />
+                                    <div class="absolute right-3 top-3 text-on-surface-variant/40 flex items-center justify-center">
+                                        <span class="material-symbols-outlined text-lg text-primary">verified</span>
+                                    </div>
+                                </div>
+                                <p class="text-[10px] text-on-surface-variant/60 ml-1">Email korporat utama Lintas Asia Group untuk autentikasi sistem & Google Workspace.</p>
+                            </div>
+
+                            <!-- Email Cadangan / Backup - Editable -->
+                            <div class="space-y-2">
+                                <div class="flex items-center justify-between ml-1">
+                                    <label class="text-xs font-bold text-on-surface-variant flex items-center gap-1.5">
+                                        <span class="material-symbols-outlined text-sm text-amber-600">mark_email_read</span>
+                                        Email Cadangan (Login Alternatif)
+                                    </label>
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider bg-amber-500/10 text-amber-700 border border-amber-500/20">
+                                        Cadangan
+                                    </span>
+                                </div>
+                                <div class="relative group">
+                                    <input type="email" id="email_cadangan" class="w-full bg-surface-container-low border-none rounded-lg px-4 py-3 focus:bg-surface-container-lowest focus:ring-0 focus:border-b-2 focus:border-primary transition-all font-medium text-xs text-on-surface" placeholder="email.cadangan@gmail.com" value="<?= htmlspecialchars($backupEmail); ?>" />
                                     <div class="absolute right-3 top-3 text-on-surface-variant/40 group-focus-within:text-primary transition-colors flex items-center justify-center">
                                         <span class="material-symbols-outlined text-lg">mail</span>
                                     </div>
                                 </div>
+                                <p class="text-[10px] text-on-surface-variant/60 ml-1">Dapat digunakan sebagai alternatif login mandiri atau Sign-in with Google.</p>
                             </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                             <div class="space-y-2">
                                 <label class="text-xs font-bold text-on-surface-variant ml-1">Nomor Telepon Seluler</label>
                                 <div class="relative group">
@@ -614,9 +662,14 @@ $pendingRequests = ViewHelper::getEmployeeCorrectionRequests($_SESSION['user_id'
             return;
         }
 
-        // Show uploaded file name in drag zone
+        // Show uploaded file name in drag zone safely
         const dropZoneText = document.getElementById('dropZoneText');
-        dropZoneText.innerHTML = `<span class="text-primary font-bold">Terpilih:</span> ${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`;
+        dropZoneText.textContent = '';
+        const lblSpan = document.createElement('span');
+        lblSpan.className = 'text-primary font-bold';
+        lblSpan.textContent = 'Terpilih: ';
+        dropZoneText.appendChild(lblSpan);
+        dropZoneText.appendChild(document.createTextNode(`${file.name} (${(file.size / (1024 * 1024)).toFixed(2)} MB)`));
     }
 
     window.resetDropZone = function resetDropZone() {
@@ -780,7 +833,8 @@ $pendingRequests = ViewHelper::getEmployeeCorrectionRequests($_SESSION['user_id'
             return;
         }
         
-        const email = document.getElementById('email_pribadi').value;
+        const emailCadanganEl = document.getElementById('email_cadangan');
+        const emailCadangan = emailCadanganEl ? emailCadanganEl.value.trim() : '';
         const tel = document.getElementById('no_telepon').value;
         const domisili = document.getElementById('alamat_domisili').value;
         const password = document.getElementById('password').value;
@@ -808,7 +862,7 @@ $pendingRequests = ViewHelper::getEmployeeCorrectionRequests($_SESSION['user_id'
                 });
 
                 const formData = new FormData();
-                formData.append('email', email);
+                formData.append('email_cadangan', emailCadangan);
                 formData.append('no_telepon', tel);
                 formData.append('alamat_domisili', domisili);
                 formData.append('password', password);

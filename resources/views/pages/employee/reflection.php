@@ -556,7 +556,7 @@ for ($y = $year; $y >= $year - 1; $y--) {
 
     // Trigger compliance warning SweetAlert if ?warning=1 query param is set (Excluded for Superadmin)
     (function() {
-        const isSuperAdmin = '<?= $sessRole ?>' === 'superadmin' || '<?= $_SESSION['original_role'] ?? '' ?>' === 'superadmin';
+        const isSuperAdmin = '<?= $_SESSION['role'] ?? ($role ?? 'employee') ?>' === 'superadmin' || '<?= $_SESSION['original_role'] ?? '' ?>' === 'superadmin';
         const urlParams = new URLSearchParams(window.location.search);
         if (urlParams.get('warning') === '1' && !isSuperAdmin) {
             setTimeout(() => {

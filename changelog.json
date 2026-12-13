@@ -1,5 +1,84 @@
 [
     {
+        "version": "2.0.2",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-13",
+        "migration_level": "fix/backend-issues -> stg",
+        "alias_name": "Public Registration Hardening, Native SMTP Verification & Login/Apply Protection",
+        "summary": {
+            "security": [
+                "Menutup celah spam pendaftaran publik pada AuthController::register() dengan toggle allow_public_registration (blokir /signup, POST /auth/register, & Google auto-signup bila ditutup), wajib verify_csrf_token(), field honeypot website_url, rate limit per IP (maks 3x / 15 menit via SimpleCache), validasi format/panjang email (<= 150 char) & nama (<= 60 char), cek DNS MX record, serta verifikasi opsional Cloudflare Turnstile Siteverify.",
+                "Memperketat RequisitionController::applyJob() (POST /job/apply & /candidate/apply): wajib verify_csrf_token() termasuk untuk pelamar tamu, rate limit per IP (maks 3x / 15 menit), validasi panjang & format email, serta verifikasi Turnstile untuk guest.",
+                "Memperketat AuthController::login() & getLockoutDuration(): lockout bertahap dimulai pada percobaan gagal ke-5 (15s -> 60s -> 150s -> 2x), blokir permanen pada ke-15 (dengan tombol Reset Lockout di Manajemen Pengguna), rate limit IP global (20 percobaan gagal / 15 menit), serta blokir login kandidat yang belum memverifikasi email."
+            ],
+            "added": [
+                "Menambahkan App\\Services\\SmtpMailer (klien SMTP native PHP STARTTLS/SSL + AUTH LOGIN tanpa dependensi Composer tambahan) untuk mengirim email aktivasi kandidat (/auth/verify-email?token=...) dan mendukung pengiriman email uji nyata pada AuditLogController::testEmail().",
+                "Menambahkan migrasi 2026_12_13_000017_add_email_verification_to_users.php dan pembaruan SchemaHealer v2.0.2 (tabel user_emails, kolom email_verified_at dengan backfill aman akun lama, email_verification_token, email_verification_expires_at, indeks idx_users_role_verified).",
+                "Menambahkan auto-purge ringan (*lazy cleanup* ber-throttle 1x / 15 menit, batch LIMIT 500) melalui User::purgeUnverifiedCandidates() untuk menghapus akun kandidat yang tidak diaktivasi melewati batas jam (default 24 jam) serta tombol/endpoint manual POST /superadmin/users/purge-unverified.",
+                "Menambahkan panel Keamanan Pendaftaran Publik, SMTP & Turnstile pada halaman Pengaturan (/admin/settings & /superadmin/settings) khusus Superadmin/Admin."
+            ],
+            "changed": [
+                "Memisahkan akun candidate dari tampilan Data Karyawan (/hrops/employees & /executive/employees) menggunakan parameter ?exclude_candidates=1 pada EmployeeMasterController::list() agar akun pelamar tidak bercampur dengan pegawai."
+            ]
+        }
+    },
+    {
+        "version": "stg-26.12.00002",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-10",
+        "migration_level": "stg -> pro",
+        "alias_name": "Schema Auto-Healing, Dynamic Legal PDF Generator, Executive Portal & DB Optimization",
+        "summary": {
+            "added": [
+                "Menambahkan App\\Config\\SchemaHealer (version-gated auto-healing sekali per rilis 26.12.00002 melalui storage/framework/cache/schema_v26_12_00002.flag) dan migrasi 2026_12_10_000015_add_employment_contracts_and_indexes.php serta 2026_12_10_000016_create_legal_document_templates.php untuk menjamin tabel employment_contracts, legal_document_templates, legal_document_clauses, company_holidays, changelogs, global_settings, sessions, login_attempts, login_logs, audit_logs, portal_applications, kolom yang hilang, serta indeks performa otomatis terbentuk saat deployment tanpa menimpa data production.",
+                "Menambahkan generator dokumen legal dinamis berbasis DomPDF (App\\Services\\LegalDocumentService & ContractTemplateController) beserta editor Master Template & Poin/Pasal Dinamis di /superadmin/contracts (PKWT, PKWTT, Magang, MOU) dengan auto-regenerate PDF master (contract_template.pdf & mou_template.pdf).",
+                "Memperluas portal Executive / C-Level dengan menu read-only operasional HR & Finance (/executive/employees, /executive/attendance, /executive/hr-requests, /executive/finance-sync, /executive/requisitions, /superadmin/audit) serta persetujuan penggajian (/executive/payroll) khusus transisi Draft -> Approved."
+            ],
+            "changed": [
+                "Memperbarui modal Terbitkan Offering Letter di /recruiter/offerings (RecruitmentController::sendOffer()) agar rekruter dapat memilih template dinamis HR, mengisi variabel posisi (tanggal mulai/selesai, masa probation, lokasi kerja), mencentang/mengubah teks pasal per kandidat, dan men-generate PDF resmi secara otomatis.",
+                "Memindahkan kueri data kontrak pada /superadmin/contracts ke ViewHelper::getContractsData() serta menambahkan ViewHelper::getExecutiveHrRequestsData()."
+            ],
+            "fixed": [
+                "Memperbaiki error 403 Akses Ditolak pada rute /changelogs bagi peran Executive dan seluruh peran terautentikasi di DashboardController::genericPage() (sambil tetap membatasi /changelogs/guide hanya untuk Admin dan Superadmin).",
+                "Memperbaiki crash SQLSTATE[42S02] tabel employment_contracts tidak ditemukan pada halaman /superadmin/contracts serta error 404 pada pratinjau template kontrak/MOU.",
+                "Memastikan AttendanceController::correct() memblokir akses mutasi dari role executive dan memperbaiki redirect pemilih tanggal di /executive/attendance."
+            ],
+            "performance": [
+                "Menghapus DDL per-request (AttendanceController::autoMigrate() di constructor dan ALTER TABLE pada RequisitionController::publish()) serta menghapus SHOW TABLES LIKE 'changelogs' berulang di ViewHelper.",
+                "Menambahkan caching in-memory + SimpleCache (TTL 300 detik) pada ViewHelper::getAllSettings() dengan invalidasi otomatis di SettingsController::set(), AuditLogController::saveGlobalSettings(), dan DashboardController::executeUpdate(), serta menggantikan 25+ kueri global_settings terpisah di app_sidebar.php, hrops/payroll.php, hrops/finance-sync.php, dan employee/finance.php.",
+                "Menghilangkan N+1 query (5N -> 2 kueri batch GROUP BY) pada PayrollController::list() dan menyatukan 4 kueri COUNT(*) menjadi 1 kueri agregat sargable pada AuditLogController::getStats()."
+            ]
+        }
+    },
+    {
+        "version": "2.0.1",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-09",
+        "migration_level": "stg -> production",
+        "alias_name": null,
+        "summary": {
+            "security": [
+                "Menutup celah unauthenticated/arbitrary webroot file upload pada AuthController::register(), AuthController::updateCandidateProfile(), RequisitionController::applyJob(), RequisitionController::publish(), RecruitmentController::sendOffer(), RecruitmentController::submitOnboardingWizard(), DashboardController::saveApp(), SettingsController::save(), CorrectionController::submit(), LeaveController::submit(), dan ReimbursementController::submit() dengan validasi finfo MIME + peta ekstensi server-side + public/uploads/.htaccess anti-eksekusi PHP & SVG block.",
+                "Memperketat JwtHelper::getSecret() & validateToken() (fail-closed saat secret kosong di production, wajib alg HS256 & exp numerik), serta mengikat klaim JWT user_id ke $_SESSION['user_id'] dan menolak $_COOKIE['jwt_token'] pada POST di public/index.php.",
+                "Meningkatkan keamanan sesi: mengimplementasikan SessionUpdateTimestampHandlerInterface pada UnifiedSessionHandler, mengaktifkan session.cookie_secure otomatis pada HTTPS, mempertahankan SameSite=Lax, menambahkan session_regenerate_id(true) di alur autentikasi/impersonasi, serta menambahkan purge_user_sessions() (Redis + MySQL + remember_token).",
+                "Menegakkan CSRF verification (hash_equals via verify_csrf_token()) pada endpoint POST kritis (SettingsController, PayrollController, AttendanceController::correct, AuthController::impersonate & recordLoginLocation & POST logout, RequisitionController, AuditLogController) serta injeksi X-CSRF-TOKEN otomatis di window.fetch.",
+                "Menutup celah RBAC & IDOR lintas modul: pembatasan daftar & mutasi EmployeeMasterController (tanpa password_hash/remember_token, proteksi akun superadmin, isolasi write hiring_manager), maker-checker ketat di ApprovalController, approval berjenjang & departemen di RequisitionController, validasi kepemilikan di RecruitmentController/CorrectionController/AuthController::serveInlineDocument()/onboarding download, proteksi export & UPSERT di ImportExportController (dengan CSV formula escaping), dan blokir path traversal di DashboardController::genericPage().",
+                "Menghapus hardcoded biometric API key fallback di ApiController dan system-settings.php, memfilter rahasia global_settings dari JSON AttendanceController::hrLogs()/memberMonthly(), memblokir SSRF & key exfiltration di FinanceApiService/SettingsController::testFinanceApi()/AuditLogController::testEmail(), mengamankan Google OAuth (state CSRF, TLS peer verification, tanpa X-Forwarded-Host spoofing), dan mengamankan open redirect pada AuthController::login().",
+                "Menutup kerentanan Stored/DOM XSS di layouts/app.php (viewAttachmentGlobal, showLeafletMap, SSE toast text), apps/index.php, manager/candidates.php, recruiter/ats.php, manager/requisitions.php, hrops/verifications.php, hrops/payroll.php, admin/departments.php, executive/approvals.php, employee/profile.php, serta menonaktifkan caching text/html di public/sw.js.",
+                "Memblokir seeding akun demo default di database/update_schema.php pada environment production kecuali SEED_DEMO_USERS=true, serta menyembunyikan detail PDOException di App\\Config\\Database."
+            ],
+            "fixed": [
+                "Menyelaraskan akses menu sidebar tanpa mengubah daftar menu di app_sidebar.php: mengizinkan hiring_manager dan hr_ops mengakses /employee/attendance, /employee/leaves (beserta LeaveController::submit()/cancel()), dan /<role>/profile; mendaftarkan rute /superadmin/settings/* dan /superadmin/holidays/*; serta memblokir candidate/apps.",
+                "Memperbaiki error SQLSTATE[HY093] (repeated named placeholders) pada ApiController::syncAttendance() dan PayrollController::receiveFinanceWebhook(), mengganti query ID raw interpolation webhook payroll, dan menyelaraskan kolom audit_logs pada RecruitmentController::approveOnboarding() serta DepartmentController::delete() (4-parameter bind).",
+                "Memperbaiki AttendanceController::clockIn() ($nowMin tidak terdefinisi saat work_min_start_time_enabled=false), menyamakan pengecekan WiFi clockOut() ke isWifiIp(), mengabaikan X-Real-IP yang dapat dipalsukan, memperbaiki deteksi siklus & rollback DepartmentController::save(), memperbaiki perhitungan kuota cuti pending, serta menormalisasi desimal payroll.",
+                "Memperbaiki inisialisasi skema pada DB kosong di database/update_schema.php dan database/migrations/2026_06_16_000008_remove_unused_columns_and_add_is_deleted.php, serta mengganti serialize/unserialize di SimpleCache menjadi JSON."
+            ]
+        }
+    },
+    {
         "version": "local-26.07.00026",
         "edition": "enterprise",
         "repo_type": "mono",

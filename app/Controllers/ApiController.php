@@ -22,21 +22,24 @@ class ApiController {
             $apiKey = $headers['X-API-Key'] ?? $headers['x-api-key'] ?? '';
         }
         if (empty($apiKey)) {
-            $apiKey = $_SERVER['HTTP_X_API_KEY'] ?? $_GET['api_key'] ?? $_POST['api_key'] ?? '';
+            $apiKey = $_SERVER['HTTP_X_API_KEY'] ?? '';
         }
 
-        if (empty($apiKey)) {
+        if (empty($apiKey) || !is_string($apiKey)) {
             return false;
         }
 
         try {
             $db = $this->getDb();
-            $stmt = $db->prepare("SELECT `value` FROM global_settings WHERE `key` IN ('system_api_key', 'api_key') LIMIT 1");
+            $stmt = $db->prepare("SELECT `value` FROM global_settings WHERE `key` IN ('system_api_key', 'api_key') AND `value` IS NOT NULL AND `value` != '' ORDER BY (`key` = 'system_api_key') DESC LIMIT 1");
             $stmt->execute();
-            $validKey = $stmt->fetchColumn();
+            $validKey = (string)$stmt->fetchColumn();
 
             if (empty($validKey)) {
-                $validKey = 'siCare_API_Secret_Key_2026';
+                $validKey = (string)($_ENV['SYSTEM_API_KEY'] ?? '');
+            }
+            if (empty($validKey)) {
+                return false;
             }
 
             return hash_equals($validKey, $apiKey);
@@ -72,8 +75,16 @@ class ApiController {
             return;
         }
 
-        // Support both single object and array of objects
+        // Support both single object and array of objects (max 500 records per request)
         $records = isset($json['records']) ? $json['records'] : (isset($json[0]) ? $json : [$json]);
+        if (!is_array($records) || count($records) > 500) {
+            http_response_code(400);
+            echo json_encode([
+                'success' => false,
+                'message' => 'Jumlah record maksimal 500 per permintaan sinkronisasi.'
+            ]);
+            return;
+        }
 
         $syncedCount = 0;
         $errors = [];
@@ -82,7 +93,7 @@ class ApiController {
             $db = $this->getDb();
             $db->beginTransaction();
 
-            $stmtFindUser = $db->prepare("SELECT id FROM users WHERE employee_id = :emp_id OR email = :emp_id OR id = :emp_id LIMIT 1");
+            $stmtFindUser = $db->prepare("SELECT id FROM users WHERE (employee_id = :emp1 OR email = :emp2 OR id = :emp3) AND is_deleted = 0 AND is_suspended = 0 LIMIT 1");
             
             $stmtUpsert = $db->prepare("
                 INSERT INTO employee_attendance 
@@ -96,21 +107,49 @@ class ApiController {
                     updated_at = NOW()
             ");
 
+            $allowedStatuses = ['hadir', 'tepat waktu', 'awal', 'terlambat', 'izin', 'sakit', 'cuti', 'alpa', 'wfa'];
+            $allowedWorkModes = ['WFO', 'WFA', 'WFH'];
+
             foreach ($records as $idx => $rec) {
-                $identifier = trim($rec['user_id'] ?? $rec['employee_id'] ?? $rec['staff_id'] ?? '');
-                $attDate = trim($rec['attendance_date'] ?? $rec['date'] ?? date('Y-m-d'));
-                $clockIn = trim($rec['clock_in'] ?? '') ?: null;
-                $clockOut = trim($rec['clock_out'] ?? '') ?: null;
-                $status = trim($rec['status'] ?? 'hadir');
-                $workMode = trim($rec['work_mode'] ?? 'WFO');
+                if (!is_array($rec)) {
+                    $errors[] = "Record #$idx: Format item tidak valid.";
+                    continue;
+                }
+                $identifier = trim((string)($rec['user_id'] ?? $rec['employee_id'] ?? $rec['staff_id'] ?? ''));
+                $attDate = trim((string)($rec['attendance_date'] ?? $rec['date'] ?? date('Y-m-d')));
+                $clockIn = trim((string)($rec['clock_in'] ?? '')) ?: null;
+                $clockOut = trim((string)($rec['clock_out'] ?? '')) ?: null;
+                $status = strtolower(trim((string)($rec['status'] ?? 'tepat waktu')));
+                if ($status === 'hadir') $status = 'tepat waktu';
+                $workMode = strtoupper(trim((string)($rec['work_mode'] ?? 'WFO')));
 
                 if (empty($identifier)) {
                     $errors[] = "Record #$idx: Identitas karyawan (user_id/employee_id) wajib diisi.";
                     continue;
                 }
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $attDate)) {
+                    $errors[] = "Record #$idx: Format attendance_date harus YYYY-MM-DD.";
+                    continue;
+                }
+                if ($clockIn !== null && !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $clockIn)) {
+                    $errors[] = "Record #$idx: Format clock_in tidak valid.";
+                    continue;
+                }
+                if ($clockOut !== null && !preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $clockOut)) {
+                    $errors[] = "Record #$idx: Format clock_out tidak valid.";
+                    continue;
+                }
+                if (!in_array($status, $allowedStatuses, true)) {
+                    $errors[] = "Record #$idx: Status presensi tidak valid.";
+                    continue;
+                }
+                if (!in_array($workMode, $allowedWorkModes, true)) {
+                    $errors[] = "Record #$idx: work_mode tidak valid (WFO/WFA/WFH).";
+                    continue;
+                }
 
                 // Resolve user_id
-                $stmtFindUser->execute(['emp_id' => $identifier]);
+                $stmtFindUser->execute(['emp1' => $identifier, 'emp2' => $identifier, 'emp3' => $identifier]);
                 $targetUserId = $stmtFindUser->fetchColumn();
 
                 if (!$targetUserId) {
@@ -140,10 +179,11 @@ class ApiController {
                 'errors' => $errors
             ]);
         } catch (Exception $e) {
-            if ($db->inTransaction()) $db->rollBack();
+            if (isset($db) && $db->inTransaction()) $db->rollBack();
+            http_response_code(500);
             echo json_encode([
                 'success' => false,
-                'message' => 'Gagal menyinkronkan API presensi: ' . $e->getMessage()
+                'message' => 'Gagal menyinkronkan API presensi.'
             ]);
         }
     }

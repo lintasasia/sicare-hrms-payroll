@@ -41,7 +41,7 @@
                 </div>
                 <div class="flex flex-col justify-center">
                     <p class="text-xs text-gray-500 font-medium mb-0.5">Dilindungi oleh</p>
-                    <p class="text-sm font-bold text-[#0c145e] leading-none">faishalnafi protect</p>
+                    <p class="text-sm font-bold text-[#0c145e] leading-none">LintasAsia protect</p>
                 </div>
             </div>
         </div>

@@ -11,8 +11,8 @@ class ReimbursementController {
     private $db;
     private $uploadDir;
 
-    public function __construct(PDO $db) {
-        $this->db = $db;
+    public function __construct(?\PDO $db = null) {
+        $this->db = $db ?? \App\Config\Database::getInstance()->getConnection();
         $this->uploadDir = __DIR__ . '/../../storage/secured_storage/receipts/';
         if (!file_exists($this->uploadDir)) {
             mkdir($this->uploadDir, 0755, true);
@@ -204,11 +204,13 @@ class ReimbursementController {
             return;
         }
 
-        // 3. Save physical file securely in secure receipts directory
-        $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-        if (empty($ext)) {
-            $ext = ($mimeType === 'application/pdf') ? 'pdf' : (($mimeType === 'image/png') ? 'png' : 'jpg');
-        }
+        // 3. Save physical file securely using strict MIME-to-extension map
+        $extMap = [
+            'image/jpeg' => 'jpg',
+            'image/png' => 'png',
+            'application/pdf' => 'pdf',
+        ];
+        $ext = $extMap[$mimeType];
         $safeFilename = bin2hex(random_bytes(16)) . '.' . $ext;
         $destination = $this->uploadDir . $safeFilename;
 
@@ -295,16 +297,26 @@ class ReimbursementController {
         }
 
         try {
-            $stmt = $this->db->prepare("SELECT * FROM employee_reimbursement_claims WHERE id = :id");
+            $this->db->beginTransaction();
+
+            $stmt = $this->db->prepare("SELECT * FROM employee_reimbursement_claims WHERE id = :id FOR UPDATE");
             $stmt->execute(['id' => $claimId]);
             $claim = $stmt->fetch();
 
             if (!$claim) {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Klaim reimbursement tidak ditemukan.']);
                 return;
             }
 
+            if (!$isSuperAdmin && $claim['user_id'] === $_SESSION['user_id']) {
+                $this->db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak dapat menyetujui klaim milik diri sendiri.']);
+                return;
+            }
+
             if ($claim['status'] !== 'pending') {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Klaim reimbursement ini sudah diproses sebelumnya.']);
                 return;
             }
@@ -316,6 +328,7 @@ class ReimbursementController {
                 $managerDeptId = $stmtManager->fetchColumn();
 
                 if (empty($managerDeptId)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda adalah manajer tetapi tidak memiliki alokasi departemen.']);
                     return;
                 }
@@ -326,15 +339,13 @@ class ReimbursementController {
 
                 $allowedDepts = $this->getDescendantDepartmentIds($this->db, $managerDeptId);
                 if (!in_array($targetDeptId, $allowedDepts)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda hanya dapat memproses pengajuan dari staf fungsional departemen Anda sendiri.']);
                     return;
                 }
             }
 
-            // Begin Atomic Transaction
-            $this->db->beginTransaction();
-
-            $update = $this->db->prepare("UPDATE employee_reimbursement_claims SET status = 'approved' WHERE id = :id");
+            $update = $this->db->prepare("UPDATE employee_reimbursement_claims SET status = 'approved' WHERE id = :id AND status = 'pending'");
             $update->execute(['id' => $claimId]);
 
             $this->db->commit();
@@ -386,16 +397,25 @@ class ReimbursementController {
         }
 
         try {
-            $stmt = $this->db->prepare("SELECT * FROM employee_reimbursement_claims WHERE id = :id");
+            $this->db->beginTransaction();
+            $stmt = $this->db->prepare("SELECT * FROM employee_reimbursement_claims WHERE id = :id FOR UPDATE");
             $stmt->execute(['id' => $claimId]);
             $claim = $stmt->fetch();
 
             if (!$claim) {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Klaim reimbursement tidak ditemukan.']);
                 return;
             }
 
+            if (!$isSuperAdmin && $claim['user_id'] === $_SESSION['user_id']) {
+                $this->db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak dapat memproses klaim milik diri sendiri.']);
+                return;
+            }
+
             if ($claim['status'] !== 'pending') {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Klaim reimbursement ini sudah diproses sebelumnya.']);
                 return;
             }
@@ -407,6 +427,7 @@ class ReimbursementController {
                 $managerDeptId = $stmtManager->fetchColumn();
 
                 if (empty($managerDeptId)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda adalah manajer tetapi tidak memiliki alokasi departemen.']);
                     return;
                 }
@@ -417,18 +438,16 @@ class ReimbursementController {
 
                 $allowedDepts = $this->getDescendantDepartmentIds($this->db, $managerDeptId);
                 if (!in_array($targetDeptId, $allowedDepts)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda hanya dapat memproses pengajuan dari staf fungsional departemen Anda sendiri.']);
                     return;
                 }
             }
 
-            // Begin Atomic Transaction
-            $this->db->beginTransaction();
-
             $update = $this->db->prepare("
                 UPDATE employee_reimbursement_claims 
                 SET status = 'rejected', rejection_reason = :reason 
-                WHERE id = :id
+                WHERE id = :id AND status = 'pending'
             ");
             $update->execute([
                 'id' => $claimId,

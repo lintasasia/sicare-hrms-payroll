@@ -11,8 +11,8 @@ class LeaveController {
     private $db;
     private $uploadDir;
 
-    public function __construct(PDO $db) {
-        $this->db = $db;
+    public function __construct(?\PDO $db = null) {
+        $this->db = $db ?? \App\Config\Database::getInstance()->getConnection();
         $this->uploadDir = __DIR__ . '/../../storage/secured_storage/leaves/';
         if (!file_exists($this->uploadDir)) {
             mkdir($this->uploadDir, 0755, true);
@@ -37,8 +37,8 @@ class LeaveController {
             session_start();
         }
 
-        if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'employee') {
-            echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda harus login sebagai Karyawan.']);
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['employee', 'hiring_manager', 'manager', 'hr_ops', 'admin', 'superadmin'], true)) {
+            echo json_encode(['success' => false, 'message' => 'Akses ditolak. Role Anda tidak memiliki izin mengajukan cuti.']);
             return;
         }
 
@@ -95,14 +95,21 @@ class LeaveController {
         }
 
         try {
-            // Validate remaining annual leave quota if applicable
+            // Validate remaining annual leave quota if applicable (count approved + pending)
             if ($leaveType === 'cuti tahunan') {
                 $stmt = $this->db->prepare("SELECT annual_leave_quota FROM users WHERE id = :id");
                 $stmt->execute(['id' => $userId]);
                 $quota = intval($stmt->fetchColumn());
 
-                if ($duration > $quota) {
-                    echo json_encode(['success' => false, 'message' => "Jatah cuti tahunan Anda tidak mencukupi. Sisa kuota Anda: {$quota} hari, sedangkan pengajuan ini berdurasi: {$duration} hari."]);
+                $stmtPending = $this->db->prepare("
+                    SELECT COALESCE(SUM(duration), 0) FROM employee_leave_requests
+                    WHERE user_id = :user_id AND leave_type = 'cuti tahunan' AND status = 'pending'
+                ");
+                $stmtPending->execute(['user_id' => $userId]);
+                $pendingAnnualDays = intval($stmtPending->fetchColumn());
+
+                if (($duration + $pendingAnnualDays) > $quota) {
+                    echo json_encode(['success' => false, 'message' => "Jatah cuti tahunan Anda tidak mencukupi (termasuk pengajuan pending). Sisa efektif: " . max(0, $quota - $pendingAnnualDays) . " hari, pengajuan ini: {$duration} hari."]);
                     return;
                 }
 
@@ -111,7 +118,7 @@ class LeaveController {
                     SELECT SUM(duration) FROM employee_leave_requests 
                     WHERE user_id = :user_id 
                       AND leave_type = 'cuti tahunan' 
-                      AND status = 'approved' 
+                      AND status IN ('approved', 'pending') 
                       AND MONTH(created_at) = MONTH(CURRENT_DATE) 
                       AND YEAR(created_at) = YEAR(CURRENT_DATE)
                 ");
@@ -131,7 +138,7 @@ class LeaveController {
                     SELECT SUM(duration) FROM employee_leave_requests 
                     WHERE user_id = :user_id 
                       AND leave_type = 'cuti melahirkan' 
-                      AND status = 'approved' 
+                      AND status IN ('approved', 'pending') 
                       AND MONTH(created_at) = MONTH(CURRENT_DATE) 
                       AND YEAR(created_at) = YEAR(CURRENT_DATE)
                 ");
@@ -175,11 +182,13 @@ class LeaveController {
                     return;
                 }
 
-                // Save file securely
-                $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
-                if (empty($ext)) {
-                    $ext = ($mimeType === 'application/pdf') ? 'pdf' : (($mimeType === 'image/png') ? 'png' : 'jpg');
-                }
+                // Save file securely using strict MIME-to-extension map
+                $extMap = [
+                    'image/jpeg' => 'jpg',
+                    'image/png' => 'png',
+                    'application/pdf' => 'pdf',
+                ];
+                $ext = $extMap[$mimeType];
                 $safeFilename = bin2hex(random_bytes(16)) . '.' . $ext;
                 $destination = $this->uploadDir . $safeFilename;
 
@@ -231,8 +240,8 @@ class LeaveController {
             session_start();
         }
 
-        if (!isset($_SESSION['user_id']) || $_SESSION['role'] !== 'employee') {
-            echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda harus login sebagai Karyawan.']);
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role'] ?? '', ['employee', 'hiring_manager', 'manager', 'hr_ops', 'admin', 'superadmin'], true)) {
+            echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
             return;
         }
 
@@ -328,17 +337,27 @@ class LeaveController {
         }
 
         try {
-            // Retrieve details of the leave request
-            $stmt = $this->db->prepare("SELECT user_id, leave_type, duration, status FROM employee_leave_requests WHERE id = :id");
+            $this->db->beginTransaction();
+
+            // Lock leave request row to prevent TOCTOU double-approval
+            $stmt = $this->db->prepare("SELECT user_id, leave_type, duration, status FROM employee_leave_requests WHERE id = :id FOR UPDATE");
             $stmt->execute(['id' => $requestId]);
             $request = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$request) {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan cuti tidak ditemukan.']);
                 return;
             }
 
+            if (!$isSuperAdmin && $request['user_id'] === $_SESSION['user_id']) {
+                $this->db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak dapat menyetujui permohonan cuti milik diri sendiri.']);
+                return;
+            }
+
             if ($request['status'] !== 'pending') {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan cuti ini sudah diproses sebelumnya.']);
                 return;
             }
@@ -350,27 +369,34 @@ class LeaveController {
                 $managerDeptId = $stmtManager->fetchColumn();
 
                 if (empty($managerDeptId)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda adalah manajer tetapi tidak memiliki alokasi departemen.']);
                     return;
                 }
 
-                $stmtTarget = $this->db->prepare("SELECT department_id FROM users WHERE id = :id");
+                $stmtTarget = $this->db->prepare("SELECT department_id, role FROM users WHERE id = :id");
                 $stmtTarget->execute(['id' => $request['user_id']]);
-                $targetDeptId = $stmtTarget->fetchColumn();
+                $targetRow = $stmtTarget->fetch(PDO::FETCH_ASSOC);
+                $targetDeptId = $targetRow['department_id'] ?? null;
+
+                if (in_array($targetRow['role'] ?? '', ['superadmin', 'executive', 'admin'], true)) {
+                    $this->db->rollBack();
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda tidak memiliki kewenangan atas pengajuan role tersebut.']);
+                    return;
+                }
 
                 $allowedDepts = $this->getDescendantDepartmentIds($this->db, $managerDeptId);
                 if (!in_array($targetDeptId, $allowedDepts)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda hanya dapat memproses pengajuan dari staf fungsional departemen Anda sendiri.']);
                     return;
                 }
             }
 
-            $this->db->beginTransaction();
-
             // Deduct quota if it's annual leave (cuti tahunan)
             if ($request['leave_type'] === 'cuti tahunan') {
-                // Fetch current user quota
-                $stmt = $this->db->prepare("SELECT annual_leave_quota FROM users WHERE id = :user_id");
+                // Lock user row & verify quota atomically
+                $stmt = $this->db->prepare("SELECT annual_leave_quota FROM users WHERE id = :user_id FOR UPDATE");
                 $stmt->execute(['user_id' => $request['user_id']]);
                 $quota = intval($stmt->fetchColumn());
 
@@ -380,15 +406,21 @@ class LeaveController {
                     return;
                 }
 
-                $stmt = $this->db->prepare("UPDATE users SET annual_leave_quota = annual_leave_quota - :duration WHERE id = :user_id");
+                $stmt = $this->db->prepare("UPDATE users SET annual_leave_quota = annual_leave_quota - :duration WHERE id = :user_id AND annual_leave_quota >= :duration2");
                 $stmt->execute([
                     'duration' => $request['duration'],
+                    'duration2' => $request['duration'],
                     'user_id' => $request['user_id']
                 ]);
+                if ($stmt->rowCount() !== 1) {
+                    $this->db->rollBack();
+                    echo json_encode(['success' => false, 'message' => 'Gagal memotong kuota cuti karena sisa kuota tidak mencukupi.']);
+                    return;
+                }
             }
 
             // Update request status
-            $stmt = $this->db->prepare("UPDATE employee_leave_requests SET status = 'approved', rejection_reason = NULL WHERE id = :id");
+            $stmt = $this->db->prepare("UPDATE employee_leave_requests SET status = 'approved', rejection_reason = NULL WHERE id = :id AND status = 'pending'");
             $stmt->execute(['id' => $requestId]);
 
             $this->db->commit();
@@ -440,17 +472,25 @@ class LeaveController {
         }
 
         try {
-            // Retrieve details of the leave request
-            $stmt = $this->db->prepare("SELECT user_id, status FROM employee_leave_requests WHERE id = :id");
+            $this->db->beginTransaction();
+            $stmt = $this->db->prepare("SELECT user_id, status FROM employee_leave_requests WHERE id = :id FOR UPDATE");
             $stmt->execute(['id' => $requestId]);
             $request = $stmt->fetch(PDO::FETCH_ASSOC);
 
             if (!$request) {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan cuti tidak ditemukan.']);
                 return;
             }
 
+            if (!$isSuperAdmin && $request['user_id'] === $_SESSION['user_id']) {
+                $this->db->rollBack();
+                echo json_encode(['success' => false, 'message' => 'Akses ditolak: Anda tidak dapat memproses permohonan cuti milik diri sendiri.']);
+                return;
+            }
+
             if ($request['status'] !== 'pending') {
+                $this->db->rollBack();
                 echo json_encode(['success' => false, 'message' => 'Pengajuan cuti ini sudah diproses sebelumnya.']);
                 return;
             }
@@ -462,30 +502,43 @@ class LeaveController {
                 $managerDeptId = $stmtManager->fetchColumn();
 
                 if (empty($managerDeptId)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda adalah manajer tetapi tidak memiliki alokasi departemen.']);
                     return;
                 }
 
-                $stmtTarget = $this->db->prepare("SELECT department_id FROM users WHERE id = :id");
+                $stmtTarget = $this->db->prepare("SELECT department_id, role FROM users WHERE id = :id");
                 $stmtTarget->execute(['id' => $request['user_id']]);
-                $targetDeptId = $stmtTarget->fetchColumn();
+                $targetRow = $stmtTarget->fetch(PDO::FETCH_ASSOC);
+                $targetDeptId = $targetRow['department_id'] ?? null;
+
+                if (in_array($targetRow['role'] ?? '', ['superadmin', 'executive', 'admin'], true)) {
+                    $this->db->rollBack();
+                    echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
+                    return;
+                }
 
                 $allowedDepts = $this->getDescendantDepartmentIds($this->db, $managerDeptId);
                 if (!in_array($targetDeptId, $allowedDepts)) {
+                    $this->db->rollBack();
                     echo json_encode(['success' => false, 'message' => 'Akses ditolak. Anda hanya dapat memproses pengajuan dari staf fungsional departemen Anda sendiri.']);
                     return;
                 }
             }
 
-            $stmt = $this->db->prepare("UPDATE employee_leave_requests SET status = 'rejected', rejection_reason = :rejection_reason WHERE id = :id");
+            $stmt = $this->db->prepare("UPDATE employee_leave_requests SET status = 'rejected', rejection_reason = :rejection_reason WHERE id = :id AND status = 'pending'");
             $stmt->execute([
                 'id' => $requestId,
                 'rejection_reason' => $rejectionReason
             ]);
+            $this->db->commit();
 
             echo json_encode(['success' => true, 'message' => 'Permohonan cuti karyawan berhasil ditolak dengan alasan tercatat.']);
 
         } catch (Exception $e) {
+            if ($this->db->inTransaction()) {
+                $this->db->rollBack();
+            }
             echo json_encode(['success' => false, 'message' => 'Terjadi kesalahan sistem: ' . $e->getMessage()]);
         }
     }

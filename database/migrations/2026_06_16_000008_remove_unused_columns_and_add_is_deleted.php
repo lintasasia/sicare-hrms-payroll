@@ -14,8 +14,13 @@ class RemoveUnusedColumnsAndAddIsDeleted extends Migration {
             $this->execute("ALTER TABLE users ADD COLUMN remember_token VARCHAR(255) NULL DEFAULT NULL AFTER is_deleted");
         }
 
-        // 3. Migrasikan gambar profil
-        $stmt = $this->db->query("SELECT id, email, profile_picture, google_profile_picture, gravatar_profile_picture FROM users");
+        // 3. Migrasikan gambar profil (hanya jika kolom sumber lama masih ada)
+        $hasGoogleCol = $this->columnExists('users', 'google_profile_picture');
+        $hasGravCol = $this->columnExists('users', 'gravatar_profile_picture');
+        $selectCols = "id, email, profile_picture"
+            . ($hasGoogleCol ? ", google_profile_picture" : "")
+            . ($hasGravCol ? ", gravatar_profile_picture" : "");
+        $stmt = $this->db->query("SELECT {$selectCols} FROM users");
         $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         // Include helpers.php secara aman jika fungsi resolveProfilePicture belum ter-load

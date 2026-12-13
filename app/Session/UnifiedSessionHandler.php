@@ -3,10 +3,11 @@
 namespace App\Session;
 
 use SessionHandlerInterface;
+use SessionUpdateTimestampHandlerInterface;
 use PDO;
 use Exception;
 
-class UnifiedSessionHandler implements SessionHandlerInterface {
+class UnifiedSessionHandler implements SessionHandlerInterface, SessionUpdateTimestampHandlerInterface {
     private $db = null;
     private $redis = null;
     private $driver;
@@ -154,15 +155,14 @@ class UnifiedSessionHandler implements SessionHandlerInterface {
             }
             
             $params = session_get_cookie_params();
-            setcookie(
-                session_name(),
-                $id,
-                time() + $remaining,
-                $params['path'],
-                $params['domain'] ?? '',
-                $params['secure'] ?? false,
-                $params['httponly'] ?? true
-            );
+            setcookie(session_name(), $id, [
+                'expires'  => time() + $remaining,
+                'path'     => $params['path'] ?: '/',
+                'domain'   => $params['domain'] ?? '',
+                'secure'   => (bool)($params['secure'] ?? false),
+                'httponly' => (bool)($params['httponly'] ?? true),
+                'samesite' => !empty($params['samesite']) ? $params['samesite'] : 'Lax',
+            ]);
         }
 
         return $data;
@@ -249,6 +249,33 @@ class UnifiedSessionHandler implements SessionHandlerInterface {
         }
 
         return true;
+    }
+
+    public function validateId(string $id): bool {
+        if (!preg_match('/^[a-zA-Z0-9,-]{16,128}$/', $id)) {
+            return false;
+        }
+        $redis = $this->getRedisConnection();
+        if (($this->driver === 'redis' || $this->driver === 'hybrid') && $redis) {
+            try {
+                if ($redis->exists("sessions:{$id}")) {
+                    return true;
+                }
+            } catch (Exception $e) {}
+        }
+        if ($this->driver === 'database' || $this->driver === 'hybrid') {
+            try {
+                $db = $this->getDbConnection();
+                $stmt = $db->prepare("SELECT 1 FROM sessions WHERE id = ? LIMIT 1");
+                $stmt->execute([$id]);
+                return (bool)$stmt->fetchColumn();
+            } catch (Exception $e) {}
+        }
+        return false;
+    }
+
+    public function updateTimestamp(string $id, string $data): bool {
+        return $this->write($id, $data);
     }
 
     public function gc(int $max_lifetime): int|false {

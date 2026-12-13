@@ -24,6 +24,9 @@
         </a>
         <form action="/auth/logout" method="POST" class="inline">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token()) ?>">
+            <?php if (!empty($_SESSION['jwt_token'])): ?>
+            <input type="hidden" name="jwt_token" value="<?= htmlspecialchars($_SESSION['jwt_token']) ?>">
+            <?php endif; ?>
             <button type="submit" class="flex items-center gap-2 px-6 py-3 rounded-full bg-surface-container-high text-on-surface font-bold text-sm border border-outline-variant/30 hover:bg-surface-container transition-all cursor-pointer">
                 <span class="material-symbols-outlined text-lg">logout</span>
                 Keluar (Logout)

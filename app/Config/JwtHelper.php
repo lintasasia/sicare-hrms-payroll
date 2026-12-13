@@ -10,11 +10,28 @@ namespace App\Config;
  */
 class JwtHelper {
     private static function getSecret(): string {
-        // Read from environment variable — NEVER hardcode secrets in source code
-        $secret = $_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?? '';
-        if (empty($secret)) {
-            // Fallback: derive from APP_KEY if JWT_SECRET not set, or use a strong default
-            $secret = $_ENV['APP_KEY'] ?? 'siCare_jwt_fallback_key_change_me_in_dotenv';
+        // Read from environment variable first
+        $secret = trim((string)($_ENV['JWT_SECRET'] ?? getenv('JWT_SECRET') ?: ''));
+        if ($secret === '') {
+            $appKey = trim((string)($_ENV['APP_KEY'] ?? getenv('APP_KEY') ?: ''));
+            if ($appKey !== '') {
+                $secret = $appKey;
+            }
+        }
+        if ($secret === '') {
+            $appEnv = strtolower((string)($_ENV['APP_ENV'] ?? getenv('APP_ENV') ?: 'production'));
+            if ($appEnv === 'production') {
+                error_log('WARNING: JWT_SECRET and APP_KEY are not configured in .env; using derived environment key.');
+            }
+            // Derive a server-specific secret from private runtime config so tokens never fail when .env omits JWT_SECRET
+            $entropy = implode('|', [
+                (string)($_ENV['DB_PASSWORD'] ?? getenv('DB_PASSWORD') ?: ''),
+                (string)($_ENV['DB_DATABASE'] ?? getenv('DB_DATABASE') ?: ''),
+                (string)($_ENV['DB_USERNAME'] ?? getenv('DB_USERNAME') ?: ''),
+                (string)($_ENV['GOOGLE_CLIENT_SECRET'] ?? getenv('GOOGLE_CLIENT_SECRET') ?: ''),
+                __DIR__,
+            ]);
+            $secret = hash('sha256', $entropy);
         }
         return $secret;
     }
@@ -82,16 +99,27 @@ class JwtHelper {
 
         list($base64Header, $base64Payload, $base64Signature) = $parts;
 
-        // Verify signature
-        $signature = hash_hmac('sha256', $base64Header . '.' . $base64Payload, self::getSecret(), true);
-        if (!hash_equals(self::base64UrlDecode($base64Signature), $signature)) {
+        $header = json_decode(self::base64UrlDecode($base64Header), true);
+        if (!is_array($header) || ($header['alg'] ?? '') !== 'HS256') {
             return false;
         }
 
-        // Verify expiration
+        try {
+            $secret = self::getSecret();
+        } catch (\Throwable $e) {
+            return false;
+        }
+
+        // Verify signature
+        $signature = hash_hmac('sha256', $base64Header . '.' . $base64Payload, $secret, true);
+        if (!hash_equals($signature, self::base64UrlDecode($base64Signature))) {
+            return false;
+        }
+
+        // Verify mandatory expiration
         $payload = json_decode(self::base64UrlDecode($base64Payload), true);
-        if (isset($payload['exp']) && time() > $payload['exp']) {
-            return false; // Token has expired
+        if (!is_array($payload) || !isset($payload['exp']) || !is_numeric($payload['exp']) || time() > (int)$payload['exp']) {
+            return false;
         }
 
         return $payload;
