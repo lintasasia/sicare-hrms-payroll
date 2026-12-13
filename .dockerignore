@@ -51,8 +51,8 @@ template-*/
 .phpunit.result.cache
 monorepo/
 scratch/
-uiux/
-sicare_db.sql
+**/uiux/
+**/sicare_db.sql
 **/storage/secured_storage/*
 !**/storage/secured_storage/.gitkeep
 **/public/uploads/*

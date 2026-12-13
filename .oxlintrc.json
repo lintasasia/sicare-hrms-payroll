@@ -20,6 +20,7 @@
         "**/out/*",
         "**/infra/*",
         "**/vendor/*",
+        "**/vendor/**",
         "**/temp/*",
         "**/tmp/*",
         "**/.astro",
@@ -31,13 +32,16 @@
         ".moon/*",
         ".temp/*",
         "**/node_modules/*",
+        "**/node_modules/**",
         "**/storage/*",
+        "**/storage/**",
         "**/public/uploads/*",
+        "**/public/uploads/**",
         "**/*.min.js",
         "monorepo/**",
         ".agent/**",
-        "scratch/*",
-        "uiux/*"
+        "scratch/**",
+        "**/uiux/**"
     ],
     "rules": {
         "no-console": [

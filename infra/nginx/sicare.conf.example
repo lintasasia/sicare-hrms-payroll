@@ -1,7 +1,7 @@
 server {
     listen 80;
     server_name example.com;
-    root /path/to/siCare/public;
+    root /var/www/sicare/apps/sicare/public;
 
     add_header X-Frame-Options "SAMEORIGIN";
     add_header X-Content-Type-Options "nosniff";

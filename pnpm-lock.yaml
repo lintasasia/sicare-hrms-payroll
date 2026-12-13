@@ -36,6 +36,8 @@ importers:
         specifier: 'catalog:'
         version: 1.97.0
 
+  packages/shared-config: {}
+
 packages:
 
   '@moonrepo/cli@2.6.9':

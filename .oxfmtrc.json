@@ -41,6 +41,7 @@
         "**/out/*",
         "**/infra/*",
         "**/vendor/*",
+        "**/vendor/**",
         "**/temp/*",
         "**/tmp/*",
         "**/.astro",
@@ -52,16 +53,19 @@
         ".moon/*",
         ".temp/*",
         "**/node_modules/*",
+        "**/node_modules/**",
         "**/storage/*",
+        "**/storage/**",
         "**/public/uploads/*",
+        "**/public/uploads/**",
         "**/*.min.js",
         "monorepo/**",
         ".agent/**",
         "pnpm-lock.yaml",
-        "composer.lock",
-        "changelog.json",
-        "changelog.md",
-        "scratch/*",
-        "uiux/*"
+        "**/composer.lock",
+        "**/changelog.json",
+        "**/changelog.md",
+        "scratch/**",
+        "**/uiux/**"
     ]
 }
