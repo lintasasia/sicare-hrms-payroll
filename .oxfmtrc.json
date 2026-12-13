@@ -59,13 +59,11 @@
         "**/public/uploads/*",
         "**/public/uploads/**",
         "**/*.min.js",
-        "monorepo/**",
         ".agent/**",
         "pnpm-lock.yaml",
         "**/composer.lock",
         "**/changelog.json",
         "**/changelog.md",
-        "scratch/**",
         "**/uiux/**"
     ]
 }

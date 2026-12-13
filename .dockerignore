@@ -49,8 +49,6 @@ template-*/
 *.log
 *.md
 .phpunit.result.cache
-monorepo/
-scratch/
 **/uiux/
 **/sicare_db.sql
 **/storage/secured_storage/*

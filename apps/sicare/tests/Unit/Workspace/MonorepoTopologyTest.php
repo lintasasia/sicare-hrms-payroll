@@ -270,4 +270,43 @@ class MonorepoTopologyTest extends BaseTestCase
         $this->assertNotFalse($phpunitXml);
         $this->assertSame('vendor/autoload.php', (string)$phpunitXml['bootstrap']);
     }
+
+    #[Test]
+    public function unnecessaryReferenceDirectories_areCleanedUp(): void
+    {
+        $root = self::root();
+
+        $this->assertDirectoryDoesNotExist($root . DIRECTORY_SEPARATOR . 'monorepo');
+        $this->assertDirectoryDoesNotExist($root . DIRECTORY_SEPARATOR . 'scratch');
+        $this->assertFileDoesNotExist($root . DIRECTORY_SEPARATOR . '.env');
+
+        $gitignore = $this->read('.gitignore');
+        $pnpmWorkspace = $this->read('pnpm-workspace.yaml');
+        $this->assertStringNotContainsString('/monorepo/', $gitignore);
+        $this->assertStringNotContainsString('!monorepo/**', $pnpmWorkspace);
+    }
+
+    #[Test]
+    public function rootReadme_documentsMonorepoStructureWithValidRelativeLinks(): void
+    {
+        $readme = $this->read('README.md');
+
+        $this->assertStringNotContainsString("\r\n", $readme);
+        $this->assertTrue(str_ends_with($readme, "\n"));
+        $this->assertStringContainsString('apps/sicare', $readme);
+        $this->assertStringContainsString('compose.yaml', $readme);
+        $this->assertStringContainsString('infra/nginx', $readme);
+        $this->assertStringContainsString('packages/shared-config', $readme);
+
+        // Pastikan seluruh tautan relatif Markdown di README.md merujuk ke file yang benar-benar ada
+        $matched = preg_match_all('/\]\((?!https?:\/\/|#)([^)]+)\)/', $readme, $matches);
+        $this->assertGreaterThan(0, $matched, 'README.md wajib menyertakan tautan dokumentasi relatif.');
+
+        $root = self::root();
+        foreach ($matches[1] as $relLink) {
+            $cleanRel = strtok($relLink, '#');
+            $target = $root . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, (string)$cleanRel);
+            $this->assertFileExists($target, "Tautan relatif README.md tidak ditemukan: {$relLink}");
+        }
+    }
 }
