@@ -45,13 +45,13 @@ jobs:
           nodeVersion: '24'
 
       - name: Install workspace tooling
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile --ignore-scripts
 
       - name: Check workspace formatting (oxfmt)
         run: pnpm format:check
 
       - name: Lint workspace scripts (oxlint)
-        run: pnpm exec oxlint --deny-warnings .
+        run: pnpm lint:js
 
       - name: Verify moon system toolchain
         run: pnpm exec moon toolchain info system

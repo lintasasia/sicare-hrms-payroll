@@ -27,4 +27,4 @@ Please tick any that are relevant to this PR and remove any that aren't.
 - [ ] I have performed a self-review of my changes
 - [ ] I follow Conventional Commits (`feat`, `fix`, `chore`, `refactor`, `docs`, `test`, `build`, `ci`)
 - [ ] I have updated the documentation where relevant
-- [ ] My changes pass formatting, linting, and all PHPUnit suites (`pnpm format:check`, `pnpm exec oxlint --deny-warnings .`, `test:core`, `test:api`, `test:cli`, `test:sicare`)
+- [ ] My changes pass formatting, linting, and all PHPUnit suites (`pnpm format:check`, `pnpm lint:js`, `test:core`, `test:api`, `test:cli`, `test:sicare`)

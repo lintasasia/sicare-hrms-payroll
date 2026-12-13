@@ -22,7 +22,6 @@ _data/
 .DS_Store?
 .dockerignore
 .sentryclirc
-degit.json
 Containerfile
 Dockerfile
 compose.env*

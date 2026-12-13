@@ -174,9 +174,9 @@ class GitHubGovernanceTest extends BaseTestCase
         }
 
         // Workspace quality checks
-        $this->assertStringContainsString('pnpm install --frozen-lockfile', $ci);
+        $this->assertStringContainsString('pnpm install --frozen-lockfile --ignore-scripts', $ci);
         $this->assertStringContainsString('pnpm format:check', $ci);
-        $this->assertStringContainsString('pnpm exec oxlint --deny-warnings .', $ci);
+        $this->assertStringContainsString('pnpm lint:js', $ci);
         $this->assertStringContainsString('pnpm exec moon toolchain info system', $ci);
         $this->assertStringContainsString('docker compose -f compose.yaml config -q', $ci);
 
