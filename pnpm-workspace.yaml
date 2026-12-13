@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://www.schemastore.org/pnpm-workspace.json
+
+packages:
+  - apps/*
+  - packages/*
+  - '!**/test/**'
+  - '!monorepo/**'
+
+allowBuilds:
+  '@moonrepo/cli': true
+  oxfmt: true
+  oxlint: true
+
+catalog:
+  '@moonrepo/cli': ^2.6.9
+  npm-check-updates: ^23.1.0
+  oxfmt: ^0.82.0
+  oxlint: ^1.97.0
+  typescript: ~5.9.3
+
+minimumReleaseAge: 0
+
+nodeLinker: hoisted

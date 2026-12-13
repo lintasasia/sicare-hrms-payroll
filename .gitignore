@@ -1,74 +1,163 @@
-/vendor/
-node_modules/
-npm-debug.log
-yarn-error.log
+# siCare Monorepo .gitignore (merged zero-one-group/monorepo + PHP/siCare standards)
 
-# Laravel 4 specific
-bootstrap/compiled.php
-app/storage/
+# Dependencies
+node_modules
+vendor/
+.pnp
+.pnp.js
+.pnpm/
+.pnpm-store
 
-# Laravel 5 & Lumen specific
-public/storage
-public/hot
+# OS & IDE / VCS hooks
+/.fleet
+/.idea
+.husky
+/.unikraft
+.DS_Store
+.DS_Store?
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+!.vscode/launch.json
 
-# Laravel 5 & Lumen specific with changed public path
-public_html/storage
-public_html/hot
+# Caches & temp
+.rollup.cache
+.cache
+.output
+.docs/
+.temp/
+.tmp/
+temp/
+tmp/
+*tsbuildinfo
+*.bak
+coverage/
+.vite-inspect
+testdata/
 
-storage/*.key
-.env
-Homestead.yaml
-Homestead.json
-/.vagrant
+# Logs
+/logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+**/storage/logs/*
+!**/storage/logs/.gitkeep
+
+# SQLite
+*.sqlite*
+*.sqlite3*
+*.db
+
+# Project build outputs
+_data/
+build/
+dist/
+dist-ssr/
+.astro/
+.data
+.dist
+.client
+.build
+.wrangler
+.tanstack/
+*.gen.ts
+
+# Vite & Vitest config
+vite.config.*
+!vite.config.ts
+vitest.config.*
+!vitest.config.ts
+!vitest.config.mts
+vitest.workspace.*
+!vitest.workspace.ts
+!vitest.workspace.mts
+
+# Environment files
+.env*
+!.env.example
+compose.env*
+!compose.env.example
+
+# Playwright
+playwright/.cache/
+playwright-report/
+tests-results/
+test-results/
+blob-report/
+.playwright/
+
+# Sentry Config File
+.sentryclirc
+
+# Storybook
+*storybook.log
+storybook-static/
+
+# Miscellaneous
+pnpm-exec-summary.json
+slim.report.json
+
+# Terraform
+.terraform/
+.terraform.lock.hcl
+terraform.tfstate*
+terraform.tfvars*
+!terraform.tfvars.example
+
+# moon
+.moon/cache
+.moon/docker
+.moon/hooks
+
+# Other tooling & personal notes
+__pycache__/
+.expo
+AUDIT.md
+TODO.md
+
+# PHP / Composer
 .phpunit.result.cache
-
-/public/build
-/vendor/
-node_modules/
-npm-debug.log
-yarn-error.log
-
-# Laravel 4 specific
-bootstrap/compiled.php
-app/storage/
-
-# Laravel 5 & Lumen specific
-public/storage
-public/hot
-
-# Laravel 5 & Lumen specific with changed public path
-public_html/storage
-public_html/hot
-
-storage/*.key
-.env
-Homestead.yaml
-Homestead.json
-/.vagrant
-.phpunit.result.cache
-
-/public/build
-/storage/pail
-.env.backup
-.env.production
+.phpunit.cache/
+.php-cs-fixer.cache
 .phpactor.json
 auth.json
-
-# Cache and framework storage
-/storage/framework/cache/*
-!/storage/framework/cache/.gitkeep
-database/database.sqlite
-storage/secured_storage/*
-!storage/secured_storage/.gitkeep
-
-# Server configuration
+composer.phar
 .user.ini
+Homestead.yaml
+Homestead.json
+/.vagrant
+bootstrap/compiled.php
+app/storage/
+public/storage
+public/hot
+public_html/storage
+public_html/hot
+storage/*.key
+/storage/pail
 
-# User uploads & documents
-/public/uploads/*
-!/public/uploads/.gitkeep
-!/public/uploads/.htaccess
+# siCare runtime data (unanchored for root & apps/sicare/)
+**/public/build
+**/storage/framework/cache/*
+!**/storage/framework/cache/.gitkeep
+**/storage/framework/sessions/*
+!**/storage/framework/sessions/.gitkeep
+**/storage/framework/views/*
+!**/storage/framework/views/.gitkeep
+**/storage/secured_storage/*
+!**/storage/secured_storage/.gitkeep
+**/public/uploads/*
+!**/public/uploads/.gitkeep
+!**/public/uploads/.htaccess
+**/public/.well-known/acme-challenge/*
+!**/public/.well-known/acme-challenge/.gitkeep
+**/database/database.sqlite
 
-# ACME Challenge tokens
-/public/.well-known/acme-challenge/*
-!/public/.well-known/acme-challenge/.gitkeep
+# Temporary reference directory (removed in Part 5)
+/monorepo/

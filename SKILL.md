@@ -20,18 +20,18 @@
 
 Sebelum menulis test, pahami seluruh modul yang ada di sistem:
 
-| Modul | Class Utama | Layer |
-|---|---|---|
-| Autentikasi | `AuthService`, `AuthController` | Business + Presentation |
-| Absensi & Geofencing | `AttendanceService`, `AttendanceController` | Business |
-| Cuti Karyawan | `LeaveService`, `LeaveController` | Business |
-| Penggajian (Payroll) | `PayrollService`, `PayrollController` | Business |
-| Reimbursement | `ReimbursementController` | Business |
-| Persetujuan (Approval) | `ApprovalController` | Business |
-| Departemen | `DepartmentController` | Business |
-| Pengaturan Sistem | `SettingsController` | Business |
-| Model Data | `User`, `Attendance`, `LeaveRequest`, `Payroll`, `Reimbursement`, `Department` | Data |
-| Helper Global | `helpers.php` (`e()`, `csrf_token()`, `validate_password_strength()`, `resolveProfilePicture()`) | Utility |
+| Modul                  | Class Utama                                                                                      | Layer                   |
+| ---------------------- | ------------------------------------------------------------------------------------------------ | ----------------------- |
+| Autentikasi            | `AuthService`, `AuthController`                                                                  | Business + Presentation |
+| Absensi & Geofencing   | `AttendanceService`, `AttendanceController`                                                      | Business                |
+| Cuti Karyawan          | `LeaveService`, `LeaveController`                                                                | Business                |
+| Penggajian (Payroll)   | `PayrollService`, `PayrollController`                                                            | Business                |
+| Reimbursement          | `ReimbursementController`                                                                        | Business                |
+| Persetujuan (Approval) | `ApprovalController`                                                                             | Business                |
+| Departemen             | `DepartmentController`                                                                           | Business                |
+| Pengaturan Sistem      | `SettingsController`                                                                             | Business                |
+| Model Data             | `User`, `Attendance`, `LeaveRequest`, `Payroll`, `Reimbursement`, `Department`                   | Data                    |
+| Helper Global          | `helpers.php` (`e()`, `csrf_token()`, `validate_password_strength()`, `resolveProfilePicture()`) | Utility                 |
 
 ---
 
@@ -219,11 +219,11 @@ public function calculateNetSalary_withAllPositiveComponents_returnsCorrectNet()
 
 ### 2.1 Nama File
 
-| Pola | Contoh |
-|---|---|
-| `{ClassName}Test.php` | `AuthServiceTest.php`, `PayrollServiceTest.php` |
-| `{ClassName}ModelTest.php` | `UserModelTest.php`, `AttendanceModelTest.php` |
-| `{Feature}FlowTest.php` | `LoginFlowTest.php`, `SubmitLeaveFlowTest.php` |
+| Pola                       | Contoh                                          |
+| -------------------------- | ----------------------------------------------- |
+| `{ClassName}Test.php`      | `AuthServiceTest.php`, `PayrollServiceTest.php` |
+| `{ClassName}ModelTest.php` | `UserModelTest.php`, `AttendanceModelTest.php`  |
+| `{Feature}FlowTest.php`    | `LoginFlowTest.php`, `SubmitLeaveFlowTest.php`  |
 
 ### 2.2 Nama Method Test
 
@@ -286,6 +286,7 @@ $mockUser = $this->createMock(User::class);          // mock User model
 ### 3.1 Prinsip Isolasi — Larangan Ketat di Unit Test
 
 > Unit Test **DILARANG** menyentuh:
+>
 > - Database MySQL / MariaDB nyata (gunakan mock PDO atau SQLite in-memory di Feature Test)
 > - File system nyata (gunakan `tempnam()` + hapus di tearDown)
 > - Panggilan HTTP eksternal (Gravatar, API pihak ketiga)
@@ -1514,22 +1515,22 @@ class LoginFlowTest extends BaseFeatureTest
 
 ### 4.7 Tabel Ringkasan Coverage Wajib
 
-| Modul | Method | Skenario Minimum |
-|---|---|---|
-| `AuthService::authenticate()` | email kosong, password kosong, soft deleted, suspended, throttle aktif, password salah, login sukses, remember-me |
-| `AuthService::processRememberMe()` | token kosong, token kadaluarsa, token valid |
-| `AttendanceService::calculateDistance()` | koordinat identik (0m), jarak dikenal |
-| `AttendanceService::isWithinGeofence()` | di titik kantor, di luar radius, di batas radius |
-| `AttendanceService::evaluateClockInStatus()` | sebelum jam kerja, di batas grace period, lewat grace period, sangat terlambat |
-| `LeaveService::calculateLeaveDuration()` | start > end, tanggal identik, 1 minggu (skip weekend), libur perusahaan, custom weekly holiday |
-| `PayrollService::calculateBpjsTk()` | gaji 0, gaji standar, gaji tinggi |
-| `PayrollService::calculateBpjsKes()` | multi-level gaji (data provider 3 kasus) |
-| `PayrollService::calculatePph21()` | income standar, income 0 |
-| `PayrollService::calculateNetSalary()` | semua positif, potongan > gross (minimum 0), tanpa komponen tambahan |
-| `User::generateUuid()` | format UUID v4 valid, keunikan dua pemanggilan |
-| `helpers.php :: e()` | XSS payload, null, single quote |
-| `helpers.php :: csrf_token()` | generate token pertama kali, reuse token yang ada |
-| `helpers.php :: resolveProfilePicture()` | dengan Google picture, tanpa Google picture |
+| Modul                                        | Method                                                                                                            | Skenario Minimum |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------- |
+| `AuthService::authenticate()`                | email kosong, password kosong, soft deleted, suspended, throttle aktif, password salah, login sukses, remember-me |
+| `AuthService::processRememberMe()`           | token kosong, token kadaluarsa, token valid                                                                       |
+| `AttendanceService::calculateDistance()`     | koordinat identik (0m), jarak dikenal                                                                             |
+| `AttendanceService::isWithinGeofence()`      | di titik kantor, di luar radius, di batas radius                                                                  |
+| `AttendanceService::evaluateClockInStatus()` | sebelum jam kerja, di batas grace period, lewat grace period, sangat terlambat                                    |
+| `LeaveService::calculateLeaveDuration()`     | start > end, tanggal identik, 1 minggu (skip weekend), libur perusahaan, custom weekly holiday                    |
+| `PayrollService::calculateBpjsTk()`          | gaji 0, gaji standar, gaji tinggi                                                                                 |
+| `PayrollService::calculateBpjsKes()`         | multi-level gaji (data provider 3 kasus)                                                                          |
+| `PayrollService::calculatePph21()`           | income standar, income 0                                                                                          |
+| `PayrollService::calculateNetSalary()`       | semua positif, potongan > gross (minimum 0), tanpa komponen tambahan                                              |
+| `User::generateUuid()`                       | format UUID v4 valid, keunikan dua pemanggilan                                                                    |
+| `helpers.php :: e()`                         | XSS payload, null, single quote                                                                                   |
+| `helpers.php :: csrf_token()`                | generate token pertama kali, reuse token yang ada                                                                 |
+| `helpers.php :: resolveProfilePicture()`     | dengan Google picture, tanpa Google picture                                                                       |
 
 ---
 
@@ -1565,17 +1566,17 @@ STEP 5: ANALISIS HASIL → Self-Correction (lihat 5.2)
 
 ### 5.2 Tabel Diagnosa Error — Self-Correction
 
-| Gejala Error | Kemungkinan Penyebab | Langkah Koreksi |
-|---|---|---|
-| `Call to undefined method PDO::prepare()` | Mock PDO tidak dikonfigurasi untuk method prepare | Tambahkan `$mockDb->method('prepare')->willReturn($mockStmt)` |
-| `Cannot access private property Database::$instance` | Reflection `setAccessible()` belum dipanggil | Tambahkan `$instanceProp->setAccessible(true)` sebelum `setValue()` |
-| `session_start(): Cannot start session` | `session_start()` dipanggil di CLI tanpa guard | Pastikan kode produksi memiliki guard `PHP_SAPI !== 'cli'` seperti di `helpers.php::csrf_token()` |
-| `Expected: 5.0, got: 5.00000000001` | Floating point precision tidak sama | Ganti `assertSame()` dengan `assertEqualsWithDelta($expected, $result, 0.01)` |
-| `Method X does not exist on mock` | Method tidak disertakan di `onlyMethods()` | Tambahkan nama method ke array: `->onlyMethods(['methodA', 'methodB'])` |
-| `PDOException: no such table: users` | Tabel tidak dibuat di `createSchema()` | Pastikan semua tabel yang diakses service ada di `createSchema()` |
-| `Expected: 'terlambat', got: 'tepat waktu'` | Timestamp test menggunakan tanggal hardcoded kemarin | Gunakan `date('Y-m-d') . ' HH:MM:SS'` bukan tanggal hardcoded |
-| `Test passes locally, fails on CI` | Timezone berbeda antara lokal dan server CI | Tambahkan `date_default_timezone_set('Asia/Jakarta')` di `setUp()` atau `phpunit.xml` |
-| `Deprecated: ReturnTypeWillChange` | Versi PHPUnit tidak kompatibel dengan PHP 8.3 | Pastikan PHPUnit ^11.0 sesuai `require: php: >=8.3.0` di `composer.json` |
+| Gejala Error                                         | Kemungkinan Penyebab                                 | Langkah Koreksi                                                                                   |
+| ---------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `Call to undefined method PDO::prepare()`            | Mock PDO tidak dikonfigurasi untuk method prepare    | Tambahkan `$mockDb->method('prepare')->willReturn($mockStmt)`                                     |
+| `Cannot access private property Database::$instance` | Reflection `setAccessible()` belum dipanggil         | Tambahkan `$instanceProp->setAccessible(true)` sebelum `setValue()`                               |
+| `session_start(): Cannot start session`              | `session_start()` dipanggil di CLI tanpa guard       | Pastikan kode produksi memiliki guard `PHP_SAPI !== 'cli'` seperti di `helpers.php::csrf_token()` |
+| `Expected: 5.0, got: 5.00000000001`                  | Floating point precision tidak sama                  | Ganti `assertSame()` dengan `assertEqualsWithDelta($expected, $result, 0.01)`                     |
+| `Method X does not exist on mock`                    | Method tidak disertakan di `onlyMethods()`           | Tambahkan nama method ke array: `->onlyMethods(['methodA', 'methodB'])`                           |
+| `PDOException: no such table: users`                 | Tabel tidak dibuat di `createSchema()`               | Pastikan semua tabel yang diakses service ada di `createSchema()`                                 |
+| `Expected: 'terlambat', got: 'tepat waktu'`          | Timestamp test menggunakan tanggal hardcoded kemarin | Gunakan `date('Y-m-d') . ' HH:MM:SS'` bukan tanggal hardcoded                                     |
+| `Test passes locally, fails on CI`                   | Timezone berbeda antara lokal dan server CI          | Tambahkan `date_default_timezone_set('Asia/Jakarta')` di `setUp()` atau `phpunit.xml`             |
+| `Deprecated: ReturnTypeWillChange`                   | Versi PHPUnit tidak kompatibel dengan PHP 8.3        | Pastikan PHPUnit ^11.0 sesuai `require: php: >=8.3.0` di `composer.json`                          |
 
 ### 5.3 Checklist Sebelum Commit Test
 
@@ -1683,18 +1684,19 @@ STEP 5: ANALISIS HASIL → Self-Correction (lihat 5.2)
 
 ### 5.6 Target Coverage Minimum per Layer
 
-| Layer | Direktori | Target Coverage |
-|---|---|---|
-| Service Layer | `app/Services/` | **≥ 90%** |
-| Model Layer (pure methods) | `app/Models/` | **≥ 85%** |
-| Helper Functions | `app/helpers.php` | **≥ 80%** |
-| Controller Layer (via Feature) | `app/Controllers/` | **≥ 70%** |
+| Layer                          | Direktori          | Target Coverage |
+| ------------------------------ | ------------------ | --------------- |
+| Service Layer                  | `app/Services/`    | **≥ 90%**       |
+| Model Layer (pure methods)     | `app/Models/`      | **≥ 85%**       |
+| Helper Functions               | `app/helpers.php`  | **≥ 80%**       |
+| Controller Layer (via Feature) | `app/Controllers/` | **≥ 70%**       |
 
 ---
 
 > **Catatan Akhir:** Perbarui SKILL.md ini setiap kali ada penambahan fitur baru
 > atau perubahan signifikan pada business logic. Setiap method baru di `app/Services/`
 > wajib memiliki minimal **3 skenario test**:
+>
 > 1. **Happy path** — input valid, hasil normal
 > 2. **Edge case** — nilai batas (0, null, tanggal identik, dll)
 > 3. **Error/failure case** — input invalid, kondisi gagal
@@ -1715,9 +1717,9 @@ STEP 5: ANALISIS HASIL → Self-Correction (lihat 5.2)
 1. **Pencegahan N+1 Query**:
    Memastikan jumlah query SQL yang dieksekusi saat memuat data daftar tidak bertambah secara linear ($O(N)$) terhadap jumlah item.
 2. **Pencegahan Full Table Scan**:
-   Seluruh query pencarian dan pencocokan wajib menggunakan klausa `WHERE` yang terikat pada *Primary Key* atau *Indexed Column* (misalnya `email`, `user_id`, `attendance_date`).
+   Seluruh query pencarian dan pencocokan wajib menggunakan klausa `WHERE` yang terikat pada _Primary Key_ atau _Indexed Column_ (misalnya `email`, `user_id`, `attendance_date`).
 3. **Penggunaan Prepared Statements**:
-   Seluruh query wajib menggunakan PDO Prepared Statements (`:param`) untuk mencegah SQL Injection sekaligus mengizinkan database engine memanfaatkan *execution plan cache*.
+   Seluruh query wajib menggunakan PDO Prepared Statements (`:param`) untuk mencegah SQL Injection sekaligus mengizinkan database engine memanfaatkan _execution plan cache_.
 
 ### 6.3 Contoh Kode Unit Test Performa & Query Efficiency
 

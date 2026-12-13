@@ -9,7 +9,7 @@ services:
     container_name: sicare_app
     restart: unless-stopped
     ports:
-      - "8000:80"
+      - '8000:80'
     volumes:
       - .:/var/www/html
     environment:
@@ -27,7 +27,7 @@ services:
       MYSQL_DATABASE: ${DB_DATABASE:-sicare_db}
       MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
     ports:
-      - "3306:3306"
+      - '3306:3306'
     volumes:
       - dbdata:/var/lib/mysql
     networks:
