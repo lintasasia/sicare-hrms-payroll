@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
+
+services:
+  mailpit:
+    image: axllent/mailpit:latest
+    hostname: mailpit
+    container_name: sicare_mailpit
+    restart: unless-stopped
+    volumes: ['mailpit_data:/data']
+    ports: ['1025:1025', '8025:8025']
+    environment:
+      TZ: ${APP_TIMEZONE:-Asia/Jakarta}
+      MP_TAGS_USERNAME: true
+      MP_DISABLE_VERSION_CHECK: true
+      MP_UI_BIND_ADDR: 0.0.0.0:8025
+      MP_SMTP_BIND_ADDR: 0.0.0.0:1025
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8025/livez']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    extra_hosts: ['host.docker.internal:host-gateway']
+    networks: ['sicare_network']
+
+volumes:
+  mailpit_data:
+    driver: local
