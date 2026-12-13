@@ -2,102 +2,142 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Version-2.0.2-indigo" alt="Version 2.0.2">
-  <img src="https://img.shields.io/badge/Platform-Web-blue" alt="Platform Web">
+  <img src="https://img.shields.io/badge/Architecture-Multi--Project%20PHP%20Monorepo-0f172a" alt="Architecture Multi-Project PHP Monorepo">
+  <img src="https://img.shields.io/badge/PHP-8.3%2B-777bb4" alt="PHP 8.3+">
   <img src="https://img.shields.io/badge/License-MIT-green" alt="License MIT">
-  <img src="https://img.shields.io/badge/Lintas%20Asia-Ecosystem-orange" alt="Lintas Asia Ecosystem">
 </p>
 
-**siCare** (Sistem Informasi Catatan, Presensi, Rekap, & Evaluasi) adalah platform Human Resource Management System (HRMS) dan portal karir terpadu yang dirancang khusus untuk ekosistem **Lintas Asia Group**. Aplikasi ini mengintegrasikan siklus pengelolaan karyawan secara menyeluruh mulai dari rekrutmen pelamar, verifikasi data identitas, presensi harian, manajemen cuti, reimbursement, hingga otomatisasi sinkronisasi penggajian (_payroll_) yang terhubung langsung dengan sistem akuntansi **Finance ERP (finance.lintas.asia)**.
+**siCare** (Sistem Informasi Catatan, Presensi, Rekap, & Evaluasi) adalah platform Human Resource Management System (HRMS), Applicant Tracking System (ATS), dan portal karir terpadu untuk ekosistem **Lintas Asia Group**. Repositori ini mengadopsi standar arsitektur **Multi-Project Monorepo (Zero One Group Standard: Moonrepo v2 + pnpm + Oxc + Modular Docker Stacks)** dengan seluruh layanan backend dan library inti berjalan menggunakan **PHP 8.3+**.
 
 ---
 
-## Fitur Utama (Key Features)
+## Struktur Multi-Project Monorepo
 
-### 1. Manajemen Data Karyawan (Employee Profiling & Master Data)
-
-- **Master Karyawan**: Penyimpanan profil lengkap karyawan, NIK/Employee ID, jabatan (_job title_), departemen/divisi, dan kontak.
-- **Verifikasi Identitas & Onboarding**: Unggah berkas KTP, NPWP, foto profil, dan rekening bank secara aman di secured storage.
-- **Role-Based Access Control (RBAC)**: Pembagian hak akses terstruktur untuk Admin, HR Operations, Karyawan, dan Kandidat/Pelamar.
-
-### 2. Presensi & Manajemen Ketidakhadiran (Attendance & Leaves)
-
-- **Presensi Mandiri**: Pencatatan kehadiran harian karyawan (_check-in / check-out_) dilengkapi koordinat geolokasi dan status keterlambatan.
-- **Pengajuan Cuti & Izin Digital**: Formulir pengajuan cuti tahunan, sakit, dan izin khusus dengan alur persetujuan (_approval workflow_) bertingkat oleh HR Ops.
-- **Reimbursement**: Pengajuan klaim pengeluaran operasional dengan unggah bukti struk/nota pembayaran.
-
-### 3. Integrasi Payroll & Finance ERP (finance.lintas.asia)
-
-- **Sinkronisasi Payroll Real-time**: Terhubung langsung dengan API ERP Keuangan **Finance Lintas Asia** via private API Key.
-- **Filter Slip Gaji Valid**: Hanya menampilkan slip gaji resmi yang telah diverifikasi dan berstatus **Lunas/Paid** (`SUDAH_DIBAYAR`).
-- **Inbound Webhook**: Mendukung penerimaan push data otomatis langsung dari sistem Finance ketika pembayaran gaji disetujui.
-- **Transparansi Slip Gaji Digital**: Karyawan dapat memantau breakdown gaji pokok, tunjangan jabatan, uang makan/transport, bonus, serta potongan resmi (BPJS Ketenagakerjaan, BPJS Kesehatan, PPh 21) dari portal masing-masing.
-
-### 4. Portal Rekrutmen & Karir Eksternal (`/careers`)
-
-- Halaman etalase lowongan kerja publik interaktif dengan visual 3D Three.js.
-- Penerimaan berkas lamaran, resume/CV, dan cover letter kandidat secara terpusat.
-
----
-
-## Arsitektur & Teknologi (Tech Stack)
-
-- **Backend**: PHP 8.x (Custom OOP MVC Architecture)
-- **Database**: MySQL / MariaDB 10.5+
-- **Frontend**: HTML5, TailwindCSS, Vanilla JavaScript (ES6+), Material Symbols, Three.js (3D Interactive UI)
-- **Integrasi**: REST API Client (cURL / Guzzle), Webhook Engine, Secured Storage Engine
-- **Deployment**: Nginx Web Server, AlmaLinux Enterprise
+```text
+.
+├── .github/                     # Template PR/Issue, setup-sdk action, CI Quality Gate & deployment workflows
+├── .moon/                       # Konfigurasi Moonrepo v2 (workspace, toolchains, global tasks, git hooks)
+├── .vscode/                     # Konfigurasi formatter & rekomendasi ekstensi IDE
+├── apps/                        # Aplikasi & service independen yang dapat dideploy terpisah
+│   ├── sicare/                  # Web Portal HRMS, ESS, ATS & Admin (PHP 8.3+ MVC, port 8000)
+│   ├── api/                     # Headless M2M REST API & Finance Webhook Gateway (port 8001)
+│   └── cli/                     # PHP CLI Console Runner (migrasi, ekspor checklog, changelog, health)
+├── packages/                    # Shared libraries lintas project
+│   ├── php-core/                # Shared PHP Kernel (`sicare/core`: Config, Session, Models, Services, Helpers)
+│   └── shared-config/           # Paket konfigurasi bersama workspace (`@sicare/shared-config`)
+├── infra/
+│   └── nginx/                   # Reverse proxy multi-project (routing `/` ke web & `/api/v1/` ke api)
+├── docker/
+│   ├── _stacks_/                # Service stack modular (mysql, redis, mailpit, sicare, api, jaeger, minio, postgres)
+│   ├── nginx/                   # Konfigurasi CDN MinIO
+│   └── postgres/                # Konfigurasi opsional PostgreSQL
+├── compose.yaml                 # Docker Compose modular berbasis include
+├── package.json                 # Skrip orkestrasi workspace, linting, & Docker Compose
+├── pnpm-workspace.yaml          # Definisi workspace & catalog dependency pinning
+└── server.php                   # Compatibility bridge PHP built-in server ke apps/sicare/public
+```
 
 ---
 
-## Panduan Instalasi Lokal (Setup Guide)
+## Arsitektur Layanan & Paket Bersama
 
-### 1. Clone Repositori
+| Project ID      | Lokasi                                                               | Jenis                                       | Fungsi Utama                                                                                                           | Dependensi |
+| :-------------- | :------------------------------------------------------------------- | :------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------- | :--------- |
+| `php-core`      | [`packages/php-core/moon.yml`](packages/php-core/moon.yml)           | Shared Composer Library (`sicare/core`)     | `Database`, `JwtHelper`, `SchemaHealer`, `SimpleCache`, `UnifiedSessionHandler`, `Models`, `Services`, & `helpers.php` | —          |
+| `shared-config` | [`packages/shared-config/moon.yml`](packages/shared-config/moon.yml) | Workspace Package (`@sicare/shared-config`) | Konvensi & metadata workspace bersama                                                                                  | —          |
+| `sicare`        | [`apps/sicare/moon.yml`](apps/sicare/moon.yml)                       | PHP Web App (`port 8000`)                   | Portal HRMS, ESS, Rekrutmen/ATS, Payroll, & Dashboard 8 Role RBAC                                                      | `php-core` |
+| `api`           | [`apps/api/moon.yml`](apps/api/moon.yml)                             | PHP REST API (`port 8001`)                  | Sinkronisasi mesin absensi (`/api/v1/attendance`), Webhook Finance ERP, & `/api/v1/health`                             | `php-core` |
+| `cli`           | [`apps/cli/moon.yml`](apps/cli/moon.yml)                             | PHP CLI Console                             | Runner operasional (`health`, `migrate`, `export-checklogs`, `changelog`)                                              | `php-core` |
+| `nginx`         | [`infra/nginx/moon.yml`](infra/nginx/moon.yml)                       | Infra Config                                | Template Nginx reverse proxy lintas service                                                                            | —          |
+
+---
+
+## Fitur Utama Platform
+
+1. **Manajemen Data Karyawan & RBAC 8 Role**: `candidate`, `employee`, `recruiter`, `hiring_manager`, `hr_ops`, `admin`, `executive`, dan `superadmin` dengan Dual ID (`UUID v4` + Employee ID), persetujuan _maker-checker_, serta isolasi dokumen sensitif di `apps/sicare/storage/secured_storage/`.
+2. **Presensi, Cuti, Reimbursement, & Refleksi Kuartalan**: Deteksi kerja via WiFi kantor/GPS geofencing Haversine/WFA, kuota cuti atomik anti _self-approval_, plafon reimbursement per departemen, dan evaluasi refleksi kuartalan.
+3. **Integrasi Payroll & Finance ERP (`finance.lintas.asia`)**: Sinkronisasi real-time via API privat, pemrosesan slip gaji (`Draft` -> `Approved` -> `Paid`), dan inbound webhook melalui layanan `apps/api`.
+4. **Portal Rekrutmen, FPTK 3-Tahap, & ATS**: Persetujuan FPTK berjenjang 3 level, portal karir publik interaktif dengan visual Three.js, rubrik wawancara, hingga e-signature dan onboarding otomatis.
+
+---
+
+## Panduan Menjalankan Lokal
+
+### 1. Clone Repositori & Instalasi Dependensi
 
 ```bash
 git clone https://github.com/lintasasia/sicare-hrms-payroll.git
 cd sicare-hrms-payroll
+pnpm install
+
+composer --working-dir=packages/php-core install
+composer --working-dir=apps/sicare install
+composer --working-dir=apps/api install
+composer --working-dir=apps/cli install
 ```
 
-### 2. Konfigurasi Environment (`.env`)
+### 2. Konfigurasi Environment
 
-Salin file `.env.example` ke `.env` dan sesuaikan parameter berikut:
-
-```env
-APP_NAME=siCare
-APP_ENV=local
-APP_URL=http://localhost:8000
-
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=sicare_app
-DB_USERNAME=root
-DB_PASSWORD=
-
-# Integrasi Finance ERP Lintas Asia
-FINANCE_API_URL=https://finance.lintas.asia/api/v1
-FINANCE_API_KEY=YOUR_PRIVATE_API_KEY
-```
-
-### 3. Setup Database & Dependensi
+Salin konfigurasi environment untuk Web Portal dan API Gateway:
 
 ```bash
-composer install
-php database/update_schema.php
+cp apps/sicare/.env.example apps/sicare/.env
+cp apps/api/.env.example apps/api/.env
 ```
 
-### 4. Jalankan Server Development
+### Opsi A: Menjalankan via Modular Docker Stack (Direkomendasikan)
+
+Menjalankan seluruh layanan terintegrasi (`sicare_app` di `:8000`, `sicare_api` di `:8001`, `mysql` di `:3306`, `redis` di `:6379`, dan `mailpit` di `:8025`):
 
 ```bash
-php -S 0.0.0.0:8000 -t public
+pnpm compose:up
+```
+
+- `pnpm compose:down` — menghentikan seluruh layanan aktif.
+- `pnpm compose:instrumented` — mengaktifkan stack + Jaeger OTLP (`http://localhost:16686`).
+- `pnpm compose:cleanup` — menghentikan stack dan menghapus volume lokal.
+
+### Opsi B: Menjalankan Layanan PHP Secara Terpisah
+
+```bash
+# 1. Cek kesehatan runtime & migrasi database via CLI
+php apps/cli/bin/sicare health
+php apps/cli/bin/sicare migrate
+
+# 2. Jalankan Web Portal HRMS (port 8000)
+pnpm run dev:web
+
+# 3. Jalankan Headless API & Webhook Gateway (port 8001)
+pnpm run dev:api
 ```
 
 ---
 
-## Dokumentasi Teknis & Rilis Keamanan (`v2.0.1`)
+## Quality Gates, CI/CD & Pengujian Multi-Project
 
-- Rincian arsitektur, RBAC & menu, integrasi API/Finance ERP, skema database, dan ringkasan audit keamanan tersedia di [`docs/README.md`](docs/README.md).
-- Riwayat perubahan rilis tercatat di [`changelog.json`](changelog.json) dan [`changelog.md`](changelog.md), sedangkan ringkasan kepatuhan & hardening tersedia di [`audit_report.md`](audit_report.md) serta [`docs/06-ringkasan-audit-keamanan-dan-perbaikan.md`](docs/06-ringkasan-audit-keamanan-dan-perbaikan.md).
+Seluruh pengecekan di bawah dijalankan secara otomatis pada setiap `push`/`pull_request` oleh [CI Quality Gate](.github/workflows/ci.yml) (menggunakan [setup-sdk](.github/setup-sdk/action.yml)), disertai pembersihan cache mingguan di [Cleanup Workflow](.github/workflows/cleanup.yml):
+
+```bash
+# Format & lint lintas workspace (Oxc)
+pnpm format:check
+pnpm lint:js
+
+# Jalankan seluruh unit test di semua project PHP
+pnpm run test:core
+pnpm run test:api
+pnpm run test:cli
+pnpm run test:sicare
+```
+
+---
+
+## Dokumentasi Teknis
+
+- Panduan arsitektur, RBAC & menu, API Finance ERP, skema database, dan alur bisnis modul tersedia di [`apps/sicare/docs/README.md`](apps/sicare/docs/README.md).
+- Ringkasan audit keamanan tersedia di [`apps/sicare/audit_report.md`](apps/sicare/audit_report.md) dan [`apps/sicare/docs/06-ringkasan-audit-keamanan-dan-perbaikan.md`](apps/sicare/docs/06-ringkasan-audit-keamanan-dan-perbaikan.md).
+- Catatan rilis tersedia di [`apps/sicare/changelog.json`](apps/sicare/changelog.json) dan [`apps/sicare/changelog.md`](apps/sicare/changelog.md).
+- Konfigurasi Nginx produksi multi-project tersedia di [`infra/nginx/sicare.conf.example`](infra/nginx/sicare.conf.example).
+- Panduan paket bersama tersedia di [`packages/php-core/composer.json`](packages/php-core/composer.json) dan [`packages/shared-config/README.md`](packages/shared-config/README.md).
 
 ---
 

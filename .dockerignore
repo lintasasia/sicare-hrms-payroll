@@ -22,7 +22,6 @@ _data/
 .DS_Store?
 .dockerignore
 .sentryclirc
-degit.json
 Containerfile
 Dockerfile
 compose.env*
@@ -49,10 +48,8 @@ template-*/
 *.log
 *.md
 .phpunit.result.cache
-monorepo/
-scratch/
-uiux/
-sicare_db.sql
+**/uiux/
+**/sicare_db.sql
 **/storage/secured_storage/*
 !**/storage/secured_storage/.gitkeep
 **/public/uploads/*

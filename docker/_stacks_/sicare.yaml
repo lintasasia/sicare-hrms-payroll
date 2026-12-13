@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/compose-spec/compose-spec/master/schema/compose-spec.json
+
+services:
+  sicare-app:
+    build:
+      context: ../..
+      dockerfile: apps/sicare/Dockerfile
+    image: sicare-sicare:2.0.2
+    container_name: sicare_app
+    restart: unless-stopped
+    ports: ['8000:80']
+    volumes:
+      - ../../apps/sicare:/var/www/apps/sicare
+      - ../../packages/php-core:/var/www/packages/php-core
+      - sicare_vendor:/var/www/apps/sicare/vendor
+    environment:
+      APACHE_DOCUMENT_ROOT: /var/www/apps/sicare/public
+      SICARE_APP_PATH: /var/www/apps/sicare
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:-sicare_db}
+      DB_USERNAME: ${DB_USERNAME:-root}
+      DB_PASSWORD: ${DB_PASSWORD:-root}
+      SESSION_DRIVER: ${SESSION_DRIVER:-hybrid}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-securedb}
+    healthcheck:
+      test: ['CMD', 'curl', '-fsS', 'http://127.0.0.1/']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    extra_hosts: ['host.docker.internal:host-gateway']
+    networks: ['sicare_network']
+
+volumes:
+  sicare_vendor:
+    driver: local

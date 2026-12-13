@@ -4,7 +4,6 @@ packages:
   - apps/*
   - packages/*
   - '!**/test/**'
-  - '!monorepo/**'
 
 allowBuilds:
   '@moonrepo/cli': true
@@ -21,3 +20,5 @@ catalog:
 minimumReleaseAge: 0
 
 nodeLinker: hoisted
+
+verifyDepsBeforeRun: false
