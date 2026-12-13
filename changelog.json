@@ -1,5 +1,29 @@
 [
     {
+        "version": "2.0.2",
+        "edition": "enterprise",
+        "repo_type": "mono",
+        "compiled_date": "2026-12-13",
+        "migration_level": "fix/backend-issues -> stg",
+        "alias_name": "Public Registration Hardening, Native SMTP Verification & Login/Apply Protection",
+        "summary": {
+            "security": [
+                "Menutup celah spam pendaftaran publik pada AuthController::register() dengan toggle allow_public_registration (blokir /signup, POST /auth/register, & Google auto-signup bila ditutup), wajib verify_csrf_token(), field honeypot website_url, rate limit per IP (maks 3x / 15 menit via SimpleCache), validasi format/panjang email (<= 150 char) & nama (<= 60 char), cek DNS MX record, serta verifikasi opsional Cloudflare Turnstile Siteverify.",
+                "Memperketat RequisitionController::applyJob() (POST /job/apply & /candidate/apply): wajib verify_csrf_token() termasuk untuk pelamar tamu, rate limit per IP (maks 3x / 15 menit), validasi panjang & format email, serta verifikasi Turnstile untuk guest.",
+                "Memperketat AuthController::login() & getLockoutDuration(): lockout bertahap dimulai pada percobaan gagal ke-5 (15s -> 60s -> 150s -> 2x), blokir permanen pada ke-15 (dengan tombol Reset Lockout di Manajemen Pengguna), rate limit IP global (20 percobaan gagal / 15 menit), serta blokir login kandidat yang belum memverifikasi email."
+            ],
+            "added": [
+                "Menambahkan App\\Services\\SmtpMailer (klien SMTP native PHP STARTTLS/SSL + AUTH LOGIN tanpa dependensi Composer tambahan) untuk mengirim email aktivasi kandidat (/auth/verify-email?token=...) dan mendukung pengiriman email uji nyata pada AuditLogController::testEmail().",
+                "Menambahkan migrasi 2026_12_13_000017_add_email_verification_to_users.php dan pembaruan SchemaHealer v2.0.2 (tabel user_emails, kolom email_verified_at dengan backfill aman akun lama, email_verification_token, email_verification_expires_at, indeks idx_users_role_verified).",
+                "Menambahkan auto-purge ringan (*lazy cleanup* ber-throttle 1x / 15 menit, batch LIMIT 500) melalui User::purgeUnverifiedCandidates() untuk menghapus akun kandidat yang tidak diaktivasi melewati batas jam (default 24 jam) serta tombol/endpoint manual POST /superadmin/users/purge-unverified.",
+                "Menambahkan panel Keamanan Pendaftaran Publik, SMTP & Turnstile pada halaman Pengaturan (/admin/settings & /superadmin/settings) khusus Superadmin/Admin."
+            ],
+            "changed": [
+                "Memisahkan akun candidate dari tampilan Data Karyawan (/hrops/employees & /executive/employees) menggunakan parameter ?exclude_candidates=1 pada EmployeeMasterController::list() agar akun pelamar tidak bercampur dengan pegawai."
+            ]
+        }
+    },
+    {
         "version": "stg-26.12.00002",
         "edition": "enterprise",
         "repo_type": "mono",

@@ -64,7 +64,16 @@ class User {
     }
 
     public function create($firstName, $lastName, $email, $password, $profilePicture = null) {
-        if (empty(trim($firstName)) || empty(trim($email)) || empty($password)) {
+        $firstName = trim((string)$firstName);
+        $lastName = trim((string)$lastName);
+        $email = strtolower(trim((string)$email));
+        if ($firstName === '' || $email === '' || empty($password)) {
+            return false;
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 150) {
+            return false;
+        }
+        if (mb_strlen($firstName) > 60 || mb_strlen($lastName) > 60) {
             return false;
         }
         $id = $this->generateUuid();
@@ -89,7 +98,7 @@ class User {
             }
         } catch (\Exception $e) {}
 
-        $stmt = $this->db->prepare("INSERT INTO users (id, first_name, last_name, email, profile_picture, password_hash, role, role_id) VALUES (:id, :first_name, :last_name, :email, :profile_picture, :password_hash, 'candidate', :role_id)");
+        $stmt = $this->db->prepare("INSERT INTO users (id, first_name, last_name, email, profile_picture, password_hash, role, role_id, email_verified_at) VALUES (:id, :first_name, :last_name, :email, :profile_picture, :password_hash, 'candidate', :role_id, NOW())");
         
         $success = $stmt->execute([
             'id' => $id,
@@ -119,5 +128,67 @@ class User {
         $url = substr(trim($url), 0, 2048);
         $stmt = $this->db->prepare("UPDATE users SET profile_picture = :url WHERE id = :id");
         return $stmt->execute(['url' => $url, 'id' => $id]);
+    }
+
+    /**
+     * Mark a newly created candidate as pending email verification and return raw activation token.
+     */
+    public function setEmailVerificationToken(string $userId, int $expireHours = 24): string {
+        $rawToken = bin2hex(random_bytes(32));
+        $tokenHash = hash('sha256', $rawToken);
+        $hours = max(1, min(720, $expireHours));
+
+        $stmt = $this->db->prepare("
+            UPDATE users
+            SET email_verified_at = NULL,
+                email_verification_token = :tok,
+                email_verification_expires_at = DATE_ADD(NOW(), INTERVAL {$hours} HOUR)
+            WHERE id = :id
+        ");
+        $stmt->execute(['tok' => $tokenHash, 'id' => $userId]);
+        return $rawToken;
+    }
+
+    /**
+     * Lightweight, throttled auto-purge for unverified candidate accounts older than $hours.
+     */
+    public static function purgeUnverifiedCandidates(int $hours = 24, bool $force = false, bool $purgeAllUnverified = false): int {
+        try {
+            $cache = \App\Config\SimpleCache::getInstance();
+            if (!$force && $cache->get('unverified_purge_last_run') !== null) {
+                return 0;
+            }
+            $cache->set('unverified_purge_last_run', time(), 900);
+
+            $db = Database::getInstance()->getConnection();
+            $safeHours = max(1, min(720, $hours));
+
+            $sqlFind = "SELECT id FROM users WHERE role = 'candidate' AND email_verified_at IS NULL";
+            if (!$purgeAllUnverified) {
+                $sqlFind .= " AND created_at < DATE_SUB(NOW(), INTERVAL {$safeHours} HOUR)";
+            }
+            $sqlFind .= " LIMIT 500";
+
+            $ids = $db->query($sqlFind)->fetchAll(PDO::FETCH_COLUMN);
+            if (empty($ids)) {
+                return 0;
+            }
+
+            $placeholders = implode(',', array_fill(0, count($ids), '?'));
+            $db->beginTransaction();
+            try {
+                $db->prepare("DELETE FROM user_emails WHERE user_id IN ($placeholders)")->execute($ids);
+            } catch (\Throwable $e) {
+                // Ignore if user_emails empty
+            }
+            $stmtDel = $db->prepare("DELETE FROM users WHERE id IN ($placeholders) AND role = 'candidate' AND email_verified_at IS NULL");
+            $stmtDel->execute($ids);
+            $deleted = $stmtDel->rowCount();
+            $db->commit();
+            return $deleted;
+        } catch (\Throwable $e) {
+            error_log('purgeUnverifiedCandidates warning: ' . $e->getMessage());
+            return 0;
+        }
     }
 }

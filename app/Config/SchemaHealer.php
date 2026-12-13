@@ -13,7 +13,7 @@ use PDO;
 use Throwable;
 
 class SchemaHealer {
-    public const SCHEMA_VERSION = '26.12.00002';
+    public const SCHEMA_VERSION = '2.0.2';
 
     private static bool $checkedThisProcess = false;
 
@@ -66,19 +66,21 @@ class SchemaHealer {
         }
     }
 
-    private static function ensureColumn(PDO $db, string $table, string $column, string $definition): void {
+    private static function ensureColumn(PDO $db, string $table, string $column, string $definition): bool {
         if (!self::tableExists($db, $table)) {
-            return;
+            return false;
         }
         try {
             $stmt = $db->prepare("SELECT 1 FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1");
             $stmt->execute([$table, $column]);
             if (!$stmt->fetchColumn()) {
                 $db->exec("ALTER TABLE `{$table}` ADD COLUMN `{$column}` {$definition}");
+                return true;
             }
         } catch (Throwable $e) {
             // Ignore race or unsupported column error
         }
+        return false;
     }
 
     private static function ensureIndex(PDO $db, string $table, string $indexName, string $columnsSql): void {
@@ -221,6 +223,17 @@ class SchemaHealer {
                 `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
+            "CREATE TABLE IF NOT EXISTS `user_emails` (
+                `id` CHAR(36) PRIMARY KEY,
+                `user_id` CHAR(36) NOT NULL,
+                `email` VARCHAR(255) NOT NULL,
+                `label` VARCHAR(50) DEFAULT 'work',
+                `is_primary` TINYINT(1) DEFAULT 0,
+                `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                KEY `idx_user_emails_uid` (`user_id`),
+                KEY `idx_user_emails_email` (`email`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
             "CREATE TABLE IF NOT EXISTS `legal_document_templates` (
                 `id` CHAR(36) PRIMARY KEY,
                 `code` VARCHAR(50) NOT NULL UNIQUE,
@@ -275,6 +288,11 @@ class SchemaHealer {
             ['home_radius_m', '100', 'Radius WFH (meter)', 'attendance'],
             ['weekly_holidays', 'Sat,Sun', 'Hari Libur Mingguan', 'attendance'],
             ['checkout_grace_period_min', '30', 'Toleransi Checkout (menit)', 'attendance'],
+            ['allow_public_registration', '1', 'Buka Pendaftaran Publik', 'security'],
+            ['require_email_verification', '1', 'Wajib Verifikasi Email Kandidat', 'security'],
+            ['unverified_purge_hours', '24', 'Batas Auto-Purge Akun Belum Aktivasi (Jam)', 'security'],
+            ['turnstile_site_key', '', 'Cloudflare Turnstile Site Key', 'security'],
+            ['turnstile_secret_key', '', 'Cloudflare Turnstile Secret Key', 'security'],
         ];
         try {
             $stmt = $db->prepare("INSERT IGNORE INTO `global_settings` (`key`, `value`, `label`, `group`) VALUES (?, ?, ?, ?)");
@@ -292,6 +310,15 @@ class SchemaHealer {
         self::ensureColumn($db, 'users', 'home_radius_m', 'INT NULL');
         self::ensureColumn($db, 'users', 'onboarding_status', "VARCHAR(50) DEFAULT 'pending'");
         self::ensureColumn($db, 'users', 'is_deleted', 'TINYINT(1) NOT NULL DEFAULT 0');
+        if (self::ensureColumn($db, 'users', 'email_verified_at', 'DATETIME NULL')) {
+            try {
+                $db->exec("UPDATE `users` SET `email_verified_at` = COALESCE(`created_at`, NOW()) WHERE `email_verified_at` IS NULL");
+            } catch (Throwable $e) {
+                // Ignore
+            }
+        }
+        self::ensureColumn($db, 'users', 'email_verification_token', 'VARCHAR(128) NULL');
+        self::ensureColumn($db, 'users', 'email_verification_expires_at', 'DATETIME NULL');
 
         self::ensureColumn($db, 'employee_attendance', 'clock_out_status', 'VARCHAR(30) NULL AFTER `status`');
         self::ensureColumn($db, 'employee_attendance', 'work_mode_out', 'VARCHAR(20) NULL');
@@ -302,6 +329,7 @@ class SchemaHealer {
     }
 
     private static function healIndexes(PDO $db): void {
+        self::ensureIndex($db, 'users', 'idx_users_role_verified', '`role`, `email_verified_at`, `created_at`');
         self::ensureIndex($db, 'audit_logs', 'idx_audit_created_at', '`created_at`');
         self::ensureIndex($db, 'audit_logs', 'idx_audit_user_created', '`user_id`, `created_at`');
         self::ensureIndex($db, 'employee_payroll', 'idx_payroll_period_user', '`month_year`, `user_id`');

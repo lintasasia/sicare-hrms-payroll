@@ -1,3 +1,8 @@
+<?php
+$regSettings = \App\Services\ViewHelper::getAllSettings();
+$regOpen = (($regSettings['allow_public_registration'] ?? '1') !== '0');
+$turnstileSiteKey = trim((string)($regSettings['turnstile_site_key'] ?? ''));
+?>
 <style>
     .signature-gradient {
         background: linear-gradient(135deg, #000666 0%, #1a237e 100%);
@@ -79,13 +84,30 @@
             </div>
             <?php endif; ?>
             
+            <?php if (!$regOpen): ?>
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-6 text-center space-y-3">
+                <span class="material-symbols-outlined text-4xl text-amber-600">lock_person</span>
+                <h3 class="text-lg font-headline font-bold text-amber-900">Pendaftaran Publik Sedang Ditutup</h3>
+                <p class="text-xs text-amber-800 leading-relaxed">Untuk saat ini pendaftaran akun kandidat baru sedang dinonaktifkan oleh administrator organisasi. Jika Anda sudah memiliki akun atau diundang sebagai karyawan, silakan masuk melalui halaman login.</p>
+                <div class="pt-2">
+                    <a href="/signin" class="inline-flex items-center gap-2 px-5 py-2.5 bg-primary text-white rounded-xl text-xs font-bold hover:opacity-90 transition-all">
+                        <span class="material-symbols-outlined text-sm">login</span> Kembali ke Halaman Masuk
+                    </a>
+                </div>
+            </div>
+            <?php else: ?>
             <form id="signupForm" class="space-y-6" action="/auth/register" method="POST" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="<?= htmlspecialchars(csrf_token(), ENT_QUOTES, 'UTF-8') ?>" />
+                <div style="position:absolute;left:-9999px;top:-9999px;" aria-hidden="true">
+                    <label for="website_url">Website</label>
+                    <input type="text" id="website_url" name="website_url" tabindex="-1" autocomplete="off" value="" />
+                </div>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <!-- Nama Lengkap -->
                     <div class="space-y-2 md:col-span-2">
                         <label class="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1" for="nama">Nama Lengkap</label>
                         <div class="relative">
-                            <input required name="nama" class="w-full bg-surface-container-high border-none rounded-lg px-4 py-3 focus:ring-0 focus:bg-surface-container-lowest focus:border-b-2 focus:border-primary transition-all text-on-surface placeholder:text-outline/50" id="nama" placeholder="Masukkan nama sesuai KTP" type="text"/>
+                            <input required maxlength="100" name="nama" class="w-full bg-surface-container-high border-none rounded-lg px-4 py-3 focus:ring-0 focus:bg-surface-container-lowest focus:border-b-2 focus:border-primary transition-all text-on-surface placeholder:text-outline/50" id="nama" placeholder="Masukkan nama sesuai KTP" type="text"/>
                         </div>
                     </div>
                     
@@ -93,7 +115,7 @@
                     <div class="space-y-2">
                         <label class="text-xs font-bold text-on-surface-variant uppercase tracking-widest ml-1" for="email">Email Aktif</label>
                         <div class="relative">
-                            <input required name="email" class="w-full bg-surface-container-high border-none rounded-lg px-4 py-3 focus:ring-0 focus:bg-surface-container-lowest focus:border-b-2 focus:border-primary transition-all text-on-surface placeholder:text-outline/50" id="email" placeholder="email@contoh.com" type="email"/>
+                            <input required maxlength="150" name="email" class="w-full bg-surface-container-high border-none rounded-lg px-4 py-3 focus:ring-0 focus:bg-surface-container-lowest focus:border-b-2 focus:border-primary transition-all text-on-surface placeholder:text-outline/50" id="email" placeholder="email@contoh.com" type="email"/>
                         </div>
                     </div>
                     
@@ -187,6 +209,13 @@
                     </div>
                 </div>
                 
+                <?php if ($turnstileSiteKey !== ''): ?>
+                <div class="pt-2">
+                    <div class="cf-turnstile" data-sitekey="<?= htmlspecialchars($turnstileSiteKey, ENT_QUOTES, 'UTF-8') ?>"></div>
+                </div>
+                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+                <?php endif; ?>
+
                 <div class="pt-4 mt-6">
                     <button class="w-full signature-gradient text-on-primary font-headline font-bold py-4 rounded-lg shadow-lg hover:opacity-90 transition-all flex items-center justify-center gap-3 group" type="submit">
                         Kirim Pendaftaran 
@@ -194,6 +223,7 @@
                     </button>
                 </div>
             </form>
+            <?php endif; ?>
 
             <script>
                 // Toggle Show/Hide Password

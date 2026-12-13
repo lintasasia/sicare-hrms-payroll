@@ -1,5 +1,5 @@
 # Audit Report: siCare HRMS — International Industry Standard Compliance & Security Hardening
-**Version:** stg-26.12.00002 | **Date:** 2026-12-10 | **Audit Baseline:** `/security-audit` Full (6 Phases) + Verification Suite + 26.12 SchemaHealer, Legal PDF Generator, Executive RBAC & DB Optimization
+**Version:** 2.0.2 | **Date:** 2026-12-13 | **Audit Baseline:** `/security-audit` Full (6 Phases) + Verification Suite (79/80 PASS) + Public Registration, SMTP, Auto-Purge & Login/Apply Hardening
 
 ---
 

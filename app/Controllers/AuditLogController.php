@@ -373,6 +373,21 @@ class AuditLogController {
             exit;
         }
 
+        $recipient = trim((string)($_POST['recipient'] ?? ''));
+        if ($recipient !== '') {
+            $res = \App\Services\SmtpMailer::send(
+                $recipient,
+                'Administrator',
+                'Uji Pengiriman SMTP — siCare HRMS',
+                '<p>Konfigurasi SMTP siCare HRMS berjalan normal. Email uji terkirim pada ' . date('Y-m-d H:i:s') . '.</p>'
+            );
+            echo json_encode([
+                'success' => $res['success'],
+                'message' => $res['success'] ? "Email uji berhasil dikirim ke {$recipient}." : ('Gagal mengirim email uji: ' . $res['error']),
+            ]);
+            exit;
+        }
+
         // Attempt to connect to SMTP server as a basic test
         $errno = 0;
         $errstr = '';

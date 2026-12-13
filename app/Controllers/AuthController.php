@@ -41,12 +41,29 @@ class AuthController {
         try {
             $db = \App\Config\Database::getInstance()->getConnection();
             $ipAddress = $_SERVER["REMOTE_ADDR"] ?? "127.0.0.1";
+            $purgeHours = max(1, (int)\App\Services\ViewHelper::getSetting('unverified_purge_hours', '24'));
+            User::purgeUnverifiedCandidates($purgeHours);
 
-            // 1. Check if user exists first. If not, bypass throttle and return early.
+            // Global IP rate limit against credential stuffing / email enumeration (max 20 failed attempts / 15m)
+            $loginIpKey = 'login_ip_rate_' . md5($ipAddress);
+            $loginCache = \App\Config\SimpleCache::getInstance();
+            $loginRateData = $loginCache->get($loginIpKey);
+            $loginIpFails = is_array($loginRateData) ? (int)($loginRateData['count'] ?? 0) : 0;
+            if ($loginIpFails >= 20) {
+                http_response_code(429);
+                echo json_encode([
+                    "success" => false,
+                    "message" => "Terlalu banyak percobaan login dari IP Anda. Silakan tunggu 15 menit."
+                ]);
+                return;
+            }
+
+            // 1. Check if user exists first. If not, increment IP throttle and return early.
             $userModel = new User();
             $user = $userModel->findByEmail($email);
 
             if (!$user) {
+                $loginCache->set($loginIpKey, ['count' => $loginIpFails + 1, 'ts' => time()], 900);
                 echo json_encode([
                     "success" => false,
                     "message" => "Email tidak terdaftar. Silakan mendaftar terlebih dahulu atau periksa kembali email yang Anda masukkan."
@@ -72,6 +89,15 @@ class AuthController {
                 return;
             }
 
+            // Require email activation for candidates when column exists
+            if (($user["role"] ?? "") === "candidate" && array_key_exists("email_verified_at", $user) && empty($user["email_verified_at"])) {
+                echo json_encode([
+                    "success" => false,
+                    "message" => "Akun Anda belum diaktivasi. Silakan cek kotak masuk email Anda untuk tautan aktivasi."
+                ]);
+                return;
+            }
+
             // 2. Check current login attempts and locks
             $stmtAttempt = $db->prepare("SELECT attempts, locked_until FROM login_attempts WHERE email = ? AND ip_address = ?");
             $stmtAttempt->execute([$email, $ipAddress]);
@@ -79,7 +105,7 @@ class AuthController {
 
             if ($record) {
                 $attempts = (int)$record["attempts"];
-                if ($attempts >= 21) {
+                if ($attempts >= 15) {
                     echo json_encode([
                         "success" => false,
                         "message" => "Akun diblokir, silakan hubungi admin.",
@@ -105,8 +131,9 @@ class AuthController {
             }
 
             if (password_verify($password, $user["password_hash"])) {
-                // Success: clear login attempts
+                // Success: clear login attempts & IP throttle
                 $db->prepare("DELETE FROM login_attempts WHERE email = ? AND ip_address = ?")->execute([$email, $ipAddress]);
+                $loginCache->delete($loginIpKey);
 
                 if (session_status() === PHP_SESSION_NONE) session_start();
                 if (PHP_SAPI !== "cli") {
@@ -197,7 +224,8 @@ class AuthController {
                 
                 echo json_encode(["success" => true, "message" => "Berhasil masuk!", "redirect" => $redirect]);
             } else {
-                // Failure: increment login attempts
+                // Failure: increment global IP throttle & login attempts
+                $loginCache->set($loginIpKey, ['count' => $loginIpFails + 1, 'ts' => time()], 900);
                 $newAttempts = $record ? (int)$record["attempts"] + 1 : 1;
                 $duration = $this->getLockoutDuration($newAttempts);
                 
@@ -217,7 +245,7 @@ class AuthController {
                     $insStmt->execute([$email, $ipAddress, $newAttempts, $lockedUntil]);
                 }
                 
-                if ($newAttempts >= 21) {
+                if ($newAttempts >= 15) {
                     echo json_encode([
                         "success" => false,
                         "message" => "Akun diblokir, silakan hubungi admin.",
@@ -233,7 +261,7 @@ class AuthController {
                     ]);
                 } else {
                     $errorDetail = "Kata sandi salah.";
-                    $remaining = 9 - $newAttempts;
+                    $remaining = max(0, 4 - $newAttempts);
                     echo json_encode([
                         "success" => false,
                         "message" => "{$errorDetail} Percobaan ke-{$newAttempts}. Tersisa {$remaining} kali percobaan sebelum dikunci.",
@@ -260,15 +288,107 @@ class AuthController {
      */
     public function register() {
         header("Content-Type: application/json");
-        
-        $firstName = $_POST["first_name"] ?? "";
-        $lastName = $_POST["last_name"] ?? "";
-        $email = $_POST["email"] ?? "";
+
+        $settings = \App\Services\ViewHelper::getAllSettings();
+        $purgeHours = max(1, min(720, (int)($settings['unverified_purge_hours'] ?? 24)));
+        User::purgeUnverifiedCandidates($purgeHours);
+
+        if (($settings['allow_public_registration'] ?? '1') === '0') {
+            http_response_code(403);
+            echo json_encode(["success" => false, "message" => "Pendaftaran publik sedang ditutup oleh administrator."]);
+            return;
+        }
+
+        if (!verify_csrf_token()) {
+            http_response_code(403);
+            echo json_encode(["success" => false, "message" => "Token CSRF tidak valid. Silakan muat ulang halaman."]);
+            return;
+        }
+
+        // Honeypot anti-bot field
+        if (!empty($_POST['website_url'] ?? '')) {
+            http_response_code(400);
+            echo json_encode(["success" => false, "message" => "Permintaan pendaftaran ditolak."]);
+            return;
+        }
+
+        // Rate limit per IP (max 3 attempts / 15 minutes)
+        $clientIp = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        $rateKey = 'reg_rate_' . md5($clientIp);
+        $cache = \App\Config\SimpleCache::getInstance();
+        $rateData = $cache->get($rateKey);
+        $attempts = is_array($rateData) ? (int)($rateData['count'] ?? 0) : 0;
+        if ($attempts >= 3) {
+            http_response_code(429);
+            echo json_encode(["success" => false, "message" => "Terlalu banyak percobaan pendaftaran dari IP Anda. Silakan coba lagi dalam 15 menit."]);
+            return;
+        }
+        $cache->set($rateKey, ['count' => $attempts + 1, 'ts' => time()], 900);
+
+        $firstName = trim((string)($_POST["first_name"] ?? ""));
+        $lastName = trim((string)($_POST["last_name"] ?? ""));
+        $email = strtolower(trim((string)($_POST["email"] ?? "")));
         $password = $_POST["password"] ?? "";
         $phone = $_POST["phone"] ?? "";
-        
-        if (empty($firstName) || empty($email) || empty($password) || empty($phone)) {
+
+        if ($firstName === '' || $email === '' || empty($password) || empty($phone)) {
             echo json_encode(["success" => false, "message" => "Semua kolom wajib diisi."]);
+            return;
+        }
+
+        if (mb_strlen($firstName) < 2 || mb_strlen($firstName) > 60 || mb_strlen($lastName) > 60) {
+            echo json_encode(["success" => false, "message" => "Nama depan harus 2–60 karakter dan nama belakang maksimal 60 karakter."]);
+            return;
+        }
+
+        if (strlen($email) > 150 || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            echo json_encode(["success" => false, "message" => "Format alamat email tidak valid atau terlalu panjang (maks 150 karakter)."]);
+            return;
+        }
+
+        $domain = substr((string)strrchr($email, '@'), 1);
+        if (PHP_SAPI !== 'cli' && ($_ENV['APP_ENV'] ?? '') !== 'testing') {
+            if (empty($domain) || (!@checkdnsrr($domain, 'MX') && !@checkdnsrr($domain, 'A'))) {
+                echo json_encode(["success" => false, "message" => "Domain email tidak valid atau tidak dapat menerima email."]);
+                return;
+            }
+        }
+
+        // Cloudflare Turnstile verification when configured
+        $turnstileSite = trim((string)($settings['turnstile_site_key'] ?? ''));
+        $turnstileSecret = trim((string)($settings['turnstile_secret_key'] ?? ''));
+        if ($turnstileSite !== '' && $turnstileSecret !== '') {
+            $cfToken = trim((string)($_POST['cf-turnstile-response'] ?? ''));
+            if ($cfToken === '') {
+                echo json_encode(["success" => false, "message" => "Silakan selesaikan verifikasi keamanan (Cloudflare Turnstile)."]);
+                return;
+            }
+            $chTs = curl_init('https://challenges.cloudflare.com/turnstile/v0/siteverify');
+            curl_setopt_array($chTs, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST => true,
+                CURLOPT_TIMEOUT => 5,
+                CURLOPT_SSL_VERIFYPEER => true,
+                CURLOPT_POSTFIELDS => http_build_query([
+                    'secret' => $turnstileSecret,
+                    'response' => $cfToken,
+                    'remoteip' => $clientIp,
+                ]),
+            ]);
+            $tsResp = curl_exec($chTs);
+            if (PHP_VERSION_ID < 80000) {
+                curl_close($chTs);
+            }
+            $tsJson = json_decode((string)$tsResp, true);
+            if (empty($tsJson['success'])) {
+                echo json_encode(["success" => false, "message" => "Verifikasi anti-bot gagal. Silakan coba lagi."]);
+                return;
+            }
+        }
+
+        $requireVerify = (($settings['require_email_verification'] ?? '1') === '1');
+        if ($requireVerify && PHP_SAPI !== 'cli' && !\App\Services\SmtpMailer::isConfigured()) {
+            echo json_encode(["success" => false, "message" => "Konfigurasi SMTP server belum diatur oleh administrator. Silakan hubungi admin."]);
             return;
         }
 
@@ -374,7 +494,28 @@ class AuthController {
                 // Log or handle error if necessary
             }
 
-            echo json_encode(["success" => true, "message" => "Pendaftaran berhasil! Silakan masuk.", "redirect" => "/signin"]);
+            if ($requireVerify) {
+                $rawToken = $userModel->setEmailVerificationToken($id, $purgeHours);
+                $isHttps = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+                $scheme = $isHttps ? 'https' : 'http';
+                $host = preg_replace('/[^a-zA-Z0-9.:-]/', '', (string)($_SERVER['HTTP_HOST'] ?? 'localhost'));
+                $verifyUrl = "{$scheme}://{$host}/auth/verify-email?token=" . urlencode($rawToken);
+
+                if (\App\Services\SmtpMailer::isConfigured()) {
+                    $mailRes = \App\Services\SmtpMailer::sendVerificationEmail($email, trim($firstName . ' ' . $lastName), $verifyUrl, $purgeHours);
+                    if (!$mailRes['success']) {
+                        error_log('Verification email send failed: ' . ($mailRes['error'] ?? 'unknown'));
+                    }
+                }
+                echo json_encode([
+                    "success" => true,
+                    "requires_verification" => true,
+                    "message" => "Pendaftaran berhasil! Silakan cek kotak masuk email Anda untuk mengaktivasi akun dalam {$purgeHours} jam.",
+                    "redirect" => "/signin"
+                ]);
+            } else {
+                echo json_encode(["success" => true, "message" => "Pendaftaran berhasil! Silakan masuk.", "redirect" => "/signin"]);
+            }
         } else {
             echo json_encode(["success" => false, "message" => "Terjadi kesalahan sistem."]);
         }
@@ -743,9 +884,19 @@ class AuthController {
                 $googlePic = $profile["picture"] ?? null;
                 
                 if (!$user) {
+                    if (\App\Services\ViewHelper::getSetting('allow_public_registration', '1') === '0') {
+                        header("Location: /signin?error=registration_closed");
+                        exit;
+                    }
                     $infoMsg = "Akun dengan email " . $profile["email"] . " tidak ditemukan. Silakan mendaftar terlebih dahulu untuk menggunakan layanan siCare.";
                     header("Location: /signup?info=" . urlencode($infoMsg));
                     exit;
+                }
+                if (array_key_exists("email_verified_at", $user) && empty($user["email_verified_at"])) {
+                    try {
+                        $db = \App\Config\Database::getInstance()->getConnection();
+                        $db->prepare("UPDATE users SET email_verified_at = NOW(), email_verification_token = NULL, email_verification_expires_at = NULL WHERE id = ?")->execute([$user["id"]]);
+                    } catch (\Exception $e) {}
                 }
                 if (!empty($user["is_deleted"]) || !empty($user["is_suspended"])) {
                     header("Location: /signin?error=account_suspended");
@@ -1301,19 +1452,19 @@ class AuthController {
      * @return int Lockout duration in seconds, or -1 for permanent block
      */
     private function getLockoutDuration($attempts) {
-        if ($attempts < 10) {
+        if ($attempts < 5) {
             return 0;
         }
-        if ($attempts == 10) return 15;
-        if ($attempts == 11) return 60;
-        if ($attempts == 12) return 150;
-        if ($attempts >= 13 && $attempts <= 16) {
-            return 150 * pow(2, $attempts - 12);
+        if ($attempts == 5) return 15;
+        if ($attempts == 6) return 60;
+        if ($attempts == 7) return 150;
+        if ($attempts >= 8 && $attempts <= 11) {
+            return 150 * pow(2, $attempts - 7);
         }
-        if ($attempts >= 17 && $attempts <= 20) {
-            return 2400 * pow(2, $attempts - 16);
+        if ($attempts >= 12 && $attempts <= 14) {
+            return 2400 * pow(2, $attempts - 11);
         }
-        return -1; // -1 represents blocked
+        return -1; // -1 represents blocked (>= 15 attempts)
     }
 
     /**
@@ -1389,6 +1540,82 @@ class AuthController {
         } catch (\Exception $e) {
             return ['valid' => false, 'error' => 'Terjadi kesalahan sistem: ' . $e->getMessage()];
         }
+    }
+
+    /**
+     * GET /auth/verify-email?token=... — Activate registered candidate account.
+     */
+    public function verifyEmail(): void {
+        $rawToken = trim((string)($_GET['token'] ?? ''));
+        if ($rawToken === '' || !preg_match('/^[a-f0-9]{64}$/', $rawToken)) {
+            header('Location: /signin?error=invalid_verification_token');
+            exit;
+        }
+
+        try {
+            $db = \App\Config\Database::getInstance()->getConnection();
+            $tokenHash = hash('sha256', $rawToken);
+            $stmt = $db->prepare("
+                SELECT id FROM users
+                WHERE email_verification_token = :tok
+                  AND email_verification_expires_at >= NOW()
+                  AND email_verified_at IS NULL
+                LIMIT 1
+            ");
+            $stmt->execute(['tok' => $tokenHash]);
+            $uid = $stmt->fetchColumn();
+
+            if (!$uid) {
+                header('Location: /signin?error=invalid_verification_token');
+                exit;
+            }
+
+            $upd = $db->prepare("
+                UPDATE users
+                SET email_verified_at = NOW(),
+                    email_verification_token = NULL,
+                    email_verification_expires_at = NULL
+                WHERE id = :id
+            ");
+            $upd->execute(['id' => $uid]);
+
+            header('Location: /signin?verified=1');
+            exit;
+        } catch (\Exception $e) {
+            header('Location: /signin?error=invalid_verification_token');
+            exit;
+        }
+    }
+
+    /**
+     * POST /superadmin/users/purge-unverified — Manual cleanup of unverified candidates.
+     */
+    public function purgeUnverifiedNow(): void {
+        if (session_status() === PHP_SESSION_NONE) session_start();
+        header('Content-Type: application/json');
+
+        $role = $_SESSION['role'] ?? '';
+        if (!isset($_SESSION['user_id']) || !in_array($role, ['superadmin', 'admin'], true)) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Akses ditolak.']);
+            return;
+        }
+
+        if (!verify_csrf_token()) {
+            http_response_code(403);
+            echo json_encode(['success' => false, 'message' => 'Token CSRF tidak valid.']);
+            return;
+        }
+
+        $purgeAll = (($_POST['purge_all'] ?? '0') === '1');
+        $hours = max(1, (int)\App\Services\ViewHelper::getSetting('unverified_purge_hours', '24'));
+        $deleted = User::purgeUnverifiedCandidates($hours, true, $purgeAll);
+
+        echo json_encode([
+            'success' => true,
+            'deleted' => $deleted,
+            'message' => "Berhasil membersihkan {$deleted} akun kandidat yang belum terverifikasi."
+        ]);
     }
 }
 

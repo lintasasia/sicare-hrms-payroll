@@ -294,6 +294,12 @@ if ($method === 'POST' && $path === 'auth/login') {
 } elseif ($method === 'POST' && $path === 'auth/register') {
     app(\App\Controllers\AuthController::class)->register();
     exit;
+} elseif ($method === 'GET' && $path === 'auth/verify-email') {
+    app(\App\Controllers\AuthController::class)->verifyEmail();
+    exit;
+} elseif ($method === 'POST' && $path === 'superadmin/users/purge-unverified') {
+    app(\App\Controllers\AuthController::class)->purgeUnverifiedNow();
+    exit;
 } elseif (($method === 'GET' || $method === 'POST') && $path === 'auth/logout') {
     if ($method === 'POST' && !verify_csrf_token()) {
         header('HTTP/1.1 403 Forbidden');

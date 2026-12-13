@@ -104,6 +104,14 @@ class SettingsController {
         if (($_SESSION['role'] ?? '') === 'superadmin') {
             $allowed[] = 'system_api_key';
         }
+        if (in_array($_SESSION['role'] ?? '', ['superadmin', 'admin'], true)) {
+            $allowed = array_merge($allowed, [
+                'allow_public_registration', 'require_email_verification', 'unverified_purge_hours',
+                'turnstile_site_key', 'turnstile_secret_key',
+                'smtp_host', 'smtp_port', 'smtp_encryption', 'smtp_username', 'smtp_password',
+                'smtp_from_address', 'smtp_from_name',
+            ]);
+        }
 
         try {
             // Handle Logo File Upload if present
@@ -150,6 +158,12 @@ class SettingsController {
             foreach ($allowed as $key) {
                 if (isset($_POST[$key])) {
                     $val = trim((string)$_POST[$key]);
+                    if (in_array($key, ['smtp_password', 'turnstile_secret_key'], true) && $val === '********') {
+                        continue;
+                    }
+                    if ($key === 'unverified_purge_hours') {
+                        $val = (string)max(1, min(720, (int)$val));
+                    }
                     if ($key === 'system_api_key' && strlen($val) < 16) {
                         echo json_encode(['success' => false, 'message' => 'System API Key minimal 16 karakter.']);
                         return;

@@ -269,7 +269,7 @@ $isExecutiveRole = (($_SESSION['role'] ?? '') === 'executive');
 
     window.loadEmployees = async function() {
         try {
-            const response = await fetch('/hrops/employees/list');
+            const response = await fetch('/hrops/employees/list?exclude_candidates=1');
             const res = await response.json();
             if (res.success) {
                 employeesData = res.data;
